@@ -4,7 +4,7 @@ import { Search, Bell, UserCheck, Bot, Building2, CheckCircle2, AlertTriangle, S
 import { useNavigate } from 'react-router-dom';
 import { procurementAPI } from '../../services/api';
 
-export const Header = () => {
+export const Header = ({ onOpenCommandPalette }) => {
   const { user, switchRole, switchOrganization, logout } = useAuth();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
@@ -71,20 +71,56 @@ export const Header = () => {
       zIndex: 50,
       boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)'
     }}>
-      {/* Search Input */}
-      <div style={{ position: 'relative', width: '280px' }}>
+      {/* Search Input triggering Command Palette */}
+      <div 
+        onClick={onOpenCommandPalette}
+        style={{ 
+          position: 'relative', 
+          width: '320px', 
+          cursor: 'pointer' 
+        }}
+        title="Open Command Palette (Ctrl + K)"
+      >
         <Search size={16} color="var(--text-dim)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
         <input 
           type="text" 
-          placeholder="Search RFQs, Vendors, POs..." 
+          readOnly
+          placeholder="Search modules, RFQs, POs..." 
           className="form-input"
-          style={{ width: '100%', paddingLeft: '38px', height: '38px', fontSize: '0.82rem' }}
+          style={{ 
+            width: '100%', 
+            paddingLeft: '38px', 
+            paddingRight: '64px',
+            height: '38px', 
+            fontSize: '0.82rem',
+            cursor: 'pointer',
+            userSelect: 'none'
+          }}
         />
+        <div style={{
+          position: 'absolute',
+          right: '8px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '3px',
+          background: 'rgba(30, 41, 59, 0.9)',
+          border: '1px solid #334155',
+          borderRadius: '5px',
+          padding: '2px 6px',
+          fontSize: '0.68rem',
+          fontWeight: 700,
+          color: '#94A3B8'
+        }}>
+          <span>Ctrl</span>
+          <span>K</span>
+        </div>
       </div>
 
       {/* Right Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-        {/* Startup Plan Badge */}
+        {/* Startup Plan Badge with Design System 2.0 Pulse */}
         <div style={{
           background: user?.plan === 'TRIAL' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(99, 102, 241, 0.12)',
           border: user?.plan === 'TRIAL' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(99, 102, 241, 0.35)',
@@ -95,9 +131,10 @@ export const Header = () => {
           fontWeight: 800,
           display: 'flex',
           alignItems: 'center',
-          gap: '0.35rem',
+          gap: '0.45rem',
           letterSpacing: '0.02em'
         }}>
+          <span className={`pulse-dot ${user?.plan === 'TRIAL' ? 'pulse-dot-emerald' : 'pulse-dot-indigo'}`}></span>
           <Zap size={13} />
           <span>{user?.plan === 'TRIAL' ? `Growth Trial: ${user?.daysLeftInTrial ?? 14}d left` : `${user?.plan || 'PRO'} Tier`}</span>
         </div>
