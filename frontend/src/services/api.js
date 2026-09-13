@@ -4,10 +4,19 @@ const customFetch = async (endpoint, options = {}) => {
   const url = `${API_BASE_URL}${endpoint}`;
   const isFormData = options.body instanceof FormData;
 
+  const authHeaders = {};
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('access_token');
+    const orgId = localStorage.getItem('active_org_id');
+    if (token) authHeaders['Authorization'] = `Bearer ${token}`;
+    if (orgId) authHeaders['X-Organization-ID'] = orgId;
+  }
+
   const headers = isFormData
-    ? { ...(options.headers || {}) }
+    ? { ...authHeaders, ...(options.headers || {}) }
     : {
         'Content-Type': 'application/json',
+        ...authHeaders,
         ...(options.headers || {}),
       };
 
@@ -95,6 +104,12 @@ export const aiAPI = {
   copilotChat: (query) => customFetch('/ai/copilot-chat/', { method: 'POST', body: JSON.stringify({ query }) }),
   recommendVendors: (rfqId) => customFetch('/ai/recommend-vendors/', { method: 'POST', body: JSON.stringify({ rfq_id: rfqId }) }),
   getSpendForecasting: () => customFetch('/ai/spend-forecasting/'),
+  getProposals: () => customFetch('/ai/proposals/'),
+  confirmProposal: (id, payload) => customFetch(`/ai/proposals/${id}/confirm/`, { method: 'POST', body: JSON.stringify(payload) }),
+};
+
+export const auditAPI = {
+  getEvents: (params = '') => customFetch(`/audit/events/${params ? `?${params}` : ''}`),
 };
 
 export const dashboardAPI = {

@@ -5,11 +5,11 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from .models import Contract
 from .serializers import ContractSerializer
 from .services import audit_contract_pdf_ai
+from apps.core.viewsets import TenantScopedViewSetMixin
 
-class ContractViewSet(viewsets.ModelViewSet):
+class ContractViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Contract.objects.all().order_by('-created_at')
     serializer_class = ContractSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
 class ContractAuditUploadView(APIView):

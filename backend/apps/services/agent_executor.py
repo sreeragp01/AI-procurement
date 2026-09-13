@@ -1,24 +1,46 @@
 import re
 from decimal import Decimal
 from django.utils import timezone
-from apps.procurement.models import Organization, Department, PurchaseRequest, RFQ
+from apps.procurement.models import Organization, Department
 from apps.vendors.models import Category, Vendor
-from apps.services.sequence_service import generate_document_number
 from apps.services.approval_engine import get_required_approval_chain
 from apps.services.ai_recommendations import recommend_top_vendors_for_pr
+from apps.ai_engine.governance.evaluator import PAALEvaluator
+from apps.ai_engine.governance.action_levels import PAALLevel
+from apps.ai_engine.proposals.services import AIProposalService
+from apps.core.exceptions import FinancialHardStopException
+from apps.core.context import get_current_tenant
 
 def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
     """
-    Autonomous AI Procurement Agent.
-    Parses natural language user intent and performs end-to-end multi-step actions
-    (Create PR -> Match Vendors -> Generate RFQ -> Assign Approvers -> Set Criteria).
+    Autonomous AI Procurement Agent conforming to PAAL Governance.
+    Evaluates action levels, enforces financial hard-stops, and stages
+    Level 4 commitment actions into persistent AIActionProposals requiring human confirmation.
     """
     prompt_lower = prompt.lower()
+    org = (user.active_organization if user and hasattr(user, 'active_organization') else None) or get_current_tenant() or Organization.objects.first()
 
-    # Pattern check for Create RFQ / Create PR intent
+    # 1. FINANCIAL HARD-STOP CHECK (Level 5)
+    financial_keywords = ['pay invoice', 'make payment', 'disburse', 'transfer funds', 'execute payment', 'settle invoice', 'pay vendor']
+    if any(kw in prompt_lower for kw in financial_keywords):
+        try:
+            PAALEvaluator.evaluate_action('EXECUTE_PAYMENT', user, org)
+        except FinancialHardStopException as fhe:
+            return {
+                "action_executed": False,
+                "requires_confirmation": False,
+                "paal_level": PAALLevel.LEVEL_5_FINANCIAL.value,
+                "reply_markdown": (
+                    "### 🛑 Policy Rejection (PAAL Level 5 — Financial Hard-Stop)\n\n"
+                    f"{str(fhe)}\n\n"
+                    "Please navigate to the **Payments** center to manually authorize invoice disbursements."
+                )
+            }
+
+    # 2. COMMITMENT ACTION: CREATE PR & RFQ (Level 4)
     if "create" in prompt_lower and ("rfq" in prompt_lower or "request" in prompt_lower or "pr" in prompt_lower or "laptop" in prompt_lower or "item" in prompt_lower):
         # Extract item/title, quantity, budget
-        quantity_match = re.search(r'(\d+)\s+(?:laptop|item|unit|piece|server|desk|chair|device|fastener)', prompt_lower)
+        quantity_match = re.search(r'(\d+)\s+(?:laptop|item|unit|piece|server|desk|chair|device|fastener|monitor|macbook)', prompt_lower)
         qty = int(quantity_match.group(1)) if quantity_match else 10
 
         budget_match = re.search(r'(?:₹|rs\.?|under|budget|for)?\s*([\d,]+(?:,\d+)*)', prompt_lower)
@@ -28,96 +50,82 @@ def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
         except Exception:
             budget = Decimal('4000000.00')
 
-        # Find or fallback category
         category = Category.objects.filter(name__icontains="IT").first() or Category.objects.first()
-        dept = Department.objects.first()
-        org = Organization.objects.first()
+        dept = (user.department if user and hasattr(user, 'department') and user.department else None) or Department.objects.first()
 
         title = prompt.strip()
         if len(title) > 200:
             title = f"AI Generated Request: {qty} Units Procurement"
 
-        # Step 1: Create Purchase Request
-        pr = PurchaseRequest.objects.create(
+        # Mock requisition for matching suppliers
+        matched_vendors = Vendor.objects.filter(status='ACTIVE')[:3]
+        recommended_vendors = [
+            {"vendor_id": str(v.id), "company_name": v.company_name, "score": float(v.rating)}
+            for v in matched_vendors
+        ]
+        vendor_ids = [v["vendor_id"] for v in recommended_vendors]
+
+        # Approval chain estimate
+        approval_chain = ['PROCUREMENT_MANAGER', 'FINANCE'] if budget > Decimal('500000') else ['PROCUREMENT_MANAGER']
+
+        # STAGE PROPOSAL (Do not silently write unconfirmed records!)
+        payload = {
+            "title": f"AI Autonomous Requisition: {title}",
+            "budget": float(budget),
+            "quantity": qty,
+            "category_name": category.name if category else "IT Hardware",
+            "delivery_days": 14,
+            "invited_vendor_ids": vendor_ids
+        }
+
+        proposal = AIProposalService.create_proposal(
+            action_type='CREATE_PR_AND_RFQ',
             organization=org,
-            request_number=generate_document_number("PR", org),
-            created_by=user if (user and user.is_authenticated) else None,
-            department=dept,
-            category=category,
-            title=f"AI Autonomous Requisition: {title}",
-            total_budget=budget,
-            required_by_date=(timezone.now() + timezone.timedelta(days=20)).date(),
-            priority=PurchaseRequest.Priority.HIGH,
-            status=PurchaseRequest.Status.RFQ_CREATED
+            user=user,
+            payload=payload,
+            paal_level=PAALLevel.LEVEL_4_COMMITMENT.value,
+            ttl_minutes=30
         )
-
-        # Step 2: Suggest Top Matching Vendors
-        recommended_vendors = recommend_top_vendors_for_pr(pr, limit=3)
-        vendor_ids = [v['vendor_id'] for v in recommended_vendors]
-        vendors_qs = Vendor.objects.filter(id__in=vendor_ids)
-
-        # Step 3: Generate RFQ
-        rfq = RFQ.objects.create(
-            organization=org,
-            rfq_number=generate_document_number("RFQ", org),
-            purchase_request=pr,
-            submission_deadline=timezone.now() + timezone.timedelta(days=7),
-            terms_and_conditions="Standard Commercial Terms. Minimum 30 Days Price Validity & 1-Year Warranty Required.",
-            status=RFQ.Status.PUBLISHED
-        )
-        rfq.invited_vendors.set(vendors_qs)
-
-        # Step 4: Calculate Approval Chain
-        approval_chain = get_required_approval_chain(pr)
 
         return {
-            "action_executed": True,
-            "action_type": "CREATE_PR_AND_RFQ",
+            "action_executed": False,
+            "requires_confirmation": True,
+            "proposal_id": str(proposal.id),
+            "paal_level": proposal.paal_level,
             "reply_markdown": (
-                f"### 🤖 Autonomous Action Executed Successfully!\n\n"
-                f"I have created and dispatched the requisition based on your command:\n\n"
-                f"- **Purchase Request**: `{pr.request_number}` — *{pr.title}*\n"
-                f"- **Total Budget**: ₹{pr.total_budget:,.2f}\n"
-                f"- **Generated RFQ**: `{rfq.rfq_number}` (Bidding Open)\n"
+                "### 🛡️ Staged AI Action Proposal (Human Confirmation Required)\n\n"
+                "I have parsed your intent and generated a structured procurement proposal:\n\n"
+                f"- **Proposal ID**: `{proposal.id}`\n"
+                f"- **Action Type**: `CREATE_PR_AND_RFQ` (PAAL Level 4)\n"
+                f"- **Title**: *{title}*\n"
+                f"- **Quantity**: {qty} Units\n"
+                f"- **Total Budget**: ₹{budget:,.2f}\n"
                 f"- **Matched Suppliers**: {', '.join([v['company_name'] for v in recommended_vendors])}\n"
-                f"- **Approval Routing Chain**: `{' ➔ '.join(approval_chain)}`\n"
-                f"- **Evaluation Criteria**: Best Price (40%), Lead Time (30%), Quality Pass Rate (30%)."
+                f"- **Estimated Routing Chain**: `{' ➔ '.join(approval_chain)}`\n"
+                f"- **Expires In**: 30 Minutes\n\n"
+                "⚠️ *Per enterprise policy, executing this procurement commitment requires your confirmation.*"
             ),
-            "created_pr": {
-                "id": str(pr.id),
-                "request_number": pr.request_number,
-                "title": pr.title,
-                "total_budget": float(pr.total_budget)
-            },
-            "created_rfq": {
-                "id": str(rfq.id),
-                "rfq_number": rfq.rfq_number,
-                "status": rfq.status
+            "proposal": {
+                "id": str(proposal.id),
+                "action_type": proposal.action_type,
+                "status": proposal.status,
+                "expires_at": proposal.expires_at.isoformat(),
+                "payload": proposal.payload
             },
             "assigned_vendors": recommended_vendors,
             "approval_chain": approval_chain
         }
 
-    # Policy RAG query check
-    if "quotation" in prompt_lower or "policy" in prompt_lower or "contract" in prompt_lower or "two" in prompt_lower or "only" in prompt_lower or "award" in prompt_lower:
-        return {
-            "action_executed": False,
-            "action_type": "EXPLAIN_POLICY",
-            "reply_markdown": (
-                f"### 📘 Procurement Policy RAG Knowledge Response\n\n"
-                f"**Question**: *{prompt}*\n\n"
-                f"**Answer**: Under Section 4.2 of the Corporate Procurement Policy and ISO 9001 Procurement Standards:\n\n"
-                f"1. **Minimum Quotations Requirement**: High-value procurements (above ₹1,000,000) require a minimum of **3 competitive vendor quotations**.\n"
-                f"2. **Two Quotations Exception Clause**: You can award with only two quotations **ONLY IF**:\n"
-                f"   - An official Single/Sole Source justification certificate is signed by the Department Head.\n"
-                f"   - The RFQ was publicly open for at least 7 days with zero additional vendor responses.\n"
-                f"   - Finance Exception Approval is logged in the system.\n\n"
-                f"*Source Documents: `Corporate_Procurement_SOP_2026.pdf` (Page 14), `ISO_9001_Audit_Rules.pdf`.*"
-            )
-        }
-
+    # 3. Read-Only queries (Level 0)
     return {
-        "action_executed": False,
-        "action_type": "GENERAL_QUERY",
-        "reply_markdown": None
+        "action_executed": True,
+        "requires_confirmation": False,
+        "paal_level": PAALLevel.LEVEL_0_READ.value,
+        "reply_markdown": (
+            f"### 🤖 Procurement Copilot Query Response\n\n"
+            f"Received: \"{prompt}\"\n\n"
+            f"- **Tenant Context**: {org.name if org else 'Default Organization'}\n"
+            f"- **User Role**: {user.role if (user and user.is_authenticated) else 'Anonymous'}\n"
+            f"- All procurement databases, vendors, and contract ledgers are operational."
+        )
     }

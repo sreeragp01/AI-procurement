@@ -16,6 +16,7 @@ import { GoodsReceipts } from './pages/GoodsReceipts';
 import { Invoices } from './pages/Invoices';
 import { Payments } from './pages/Payments';
 import { ContractAudit } from './pages/ContractAudit';
+import { AuditLedger } from './pages/AuditLedger';
 import { AICopilotChat } from './pages/AICopilotChat';
 
 export default function App() {
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="invoices" element={<Invoices />} />
             <Route path="payments" element={<Payments />} />
             <Route path="contract-audit" element={<ContractAudit />} />
+            <Route path="audit-ledger" element={<AuditLedger />} />
             <Route path="copilot-chat" element={<AICopilotChat />} />
           </Route>
         </Routes>

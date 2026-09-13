@@ -6,12 +6,14 @@ AI Procurement Copilot is an AI-powered procurement management SaaS designed for
 
 ## 🌟 Key Features
 
-1. **Role-Based Procurement Hub**: Support for System Admin, Procurement Manager, Vendor, and Finance roles.
-2. **Vendor Management & AI Scores**: Vendor directory with verified GST/Tax IDs and automated AI quality & delivery scores.
-3. **Purchase Request & RFQ Pipeline**: Requisition workflow with priority flags, budget estimators, and RFQ dispatch.
-4. **AI Multi-Criteria Quote Comparison**: Evaluates submitted quotations across price, delivery lead time, warranty, payment terms, and commercial risk factors to deliver an Executive AI Recommendation.
-5. **Contract Risk Audit Studio**: Detects missing indemnity/delay penalty clauses and highlights legal risk scores.
-6. **AI Procurement Copilot Assistant**: Natural language query interface over database records and spend history.
+1. **Role-Based Multi-Tenant Procurement Hub**: Tenant isolation via `TenantBaseModel` with explicit Organization memberships, role-based approval limits, and dynamic organization switching.
+2. **PAAL AI Governance Engine**: Procurement AI Action Level classification (Levels 0–5) with Level 5 Financial Hard-Stops (strict disbursement protection) and Level 4 staged `AIActionProposal`s with human confirmation gates.
+3. **Interactive AI Copilot & Staged Proposals**: Natural language assistant in plain English that generates staged action proposals with live 30-min TTL timers and in-chat confirmation/rejection.
+4. **Enterprise Audit & Compliance Ledger**: Immutable `AuditEvent` ledger tracking Human, AI Agent, and System activity with correlation IDs and PII redaction logging.
+5. **Vendor Management & AI Scores**: Vendor directory with verified GST/Tax IDs and automated AI quality & delivery scores.
+6. **Purchase Request & RFQ Pipeline**: Requisition workflow with priority flags, budget estimators, and RFQ dispatch.
+7. **AI Multi-Criteria Quote Comparison**: Evaluates submitted quotations across price, delivery lead time, warranty, payment terms, and commercial risk factors.
+8. **Contract Risk Audit Studio**: Detects missing indemnity/delay penalty clauses and highlights legal risk scores.
 
 ---
 

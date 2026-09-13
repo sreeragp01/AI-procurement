@@ -47,10 +47,16 @@ export const AuthProvider = ({ children }) => {
     }));
   };
 
-  const switchOrganization = (orgName) => {
+  const switchOrganization = (orgName, orgId = null) => {
+    if (orgId) {
+      localStorage.setItem('active_org_id', orgId);
+    } else {
+      localStorage.removeItem('active_org_id');
+    }
     setUser(prev => ({
       ...prev,
-      organization: orgName
+      organization: orgName,
+      organizationId: orgId
     }));
   };
 

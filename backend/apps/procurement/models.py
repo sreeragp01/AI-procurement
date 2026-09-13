@@ -2,6 +2,7 @@ import uuid
 from django.db import models
 from django.conf import settings
 from apps.vendors.models import Category, Vendor
+from apps.core.managers import TenantManager
 
 class Organization(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -78,6 +79,16 @@ class PurchaseRequest(models.Model):
         if total > 0:
             self.total_budget = total
             self.save(update_fields=['total_budget'])
+
+    objects = TenantManager()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(total_budget__gte=0),
+                name='check_pr_budget_non_negative'
+            )
+        ]
 
     def __str__(self):
         return f"{self.request_number} — {self.title}"

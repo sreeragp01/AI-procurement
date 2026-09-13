@@ -47,8 +47,52 @@ class User(AbstractBaseUser, PermissionsMixin):
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['first_name', 'last_name']
 
+    @property
+    def active_organization(self):
+        """
+        Resolves the active Organization for this user.
+        Checks active OrganizationMembership first, falling back to organization_name match.
+        """
+        membership = self.memberships.filter(is_active=True, is_default=True).select_related('organization').first()
+        if membership:
+            return membership.organization
+        membership = self.memberships.filter(is_active=True).select_related('organization').first()
+        if membership:
+            return membership.organization
+        
+        from apps.procurement.models import Organization
+        org = Organization.objects.filter(name=self.organization_name).first()
+        if not org and self.organization_name:
+            org = Organization.objects.first()
+        return org
+
     def __str__(self):
         return f"{self.email} ({self.get_role_display()})"
+
+class OrganizationMembership(models.Model):
+    """
+    Explicit User <-> Organization membership supporting multi-tenant roles and approval limits.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='memberships')
+    organization = models.ForeignKey('procurement.Organization', on_delete=models.CASCADE, related_name='user_memberships')
+    role = models.CharField(max_length=30, choices=User.Role.choices, default=User.Role.PROCUREMENT_MANAGER)
+    department = models.ForeignKey('procurement.Department', on_delete=models.SET_NULL, null=True, blank=True, related_name='user_memberships')
+    approval_limit = models.DecimalField(max_digits=12, decimal_places=2, default=500000.00)
+    is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'organization'], name='unique_user_organization_membership')
+        ]
+        verbose_name = 'Organization Membership'
+        verbose_name_plural = 'Organization Memberships'
+
+    def __str__(self):
+        return f"{self.user.email} in {self.organization.name} ({self.get_role_display()})"
 
 class AuditLog(models.Model):
     """

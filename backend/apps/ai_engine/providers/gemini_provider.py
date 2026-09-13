@@ -33,8 +33,8 @@ def call_gemini_api(
         return None
 
     # Preferred model fallback hierarchy (valid Google AI Studio model IDs)
-    models_to_try = ["gemini-2.0-flash", "gemini-2.0-flash-lite"]
-    if model and model not in models_to_try and "2.5" not in model and "1.5" not in model:
+    models_to_try = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-1.5-flash"]
+    if model and model not in models_to_try:
         models_to_try.insert(0, model)
     # De-duplicate preserving order
     seen = set()

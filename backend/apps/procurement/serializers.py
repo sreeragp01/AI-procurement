@@ -67,7 +67,7 @@ class PurchaseRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = PurchaseRequest
         fields = '__all__'
-        read_only_fields = ('id', 'request_number', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'request_number', 'created_at', 'updated_at', 'created_by', 'organization')
 
 class VendorInvitationSerializer(serializers.ModelSerializer):
     vendor_details = VendorSerializer(source='vendor', read_only=True)

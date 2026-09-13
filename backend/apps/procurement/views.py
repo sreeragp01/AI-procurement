@@ -17,26 +17,24 @@ from .serializers import (
     InvoiceSerializer, PaymentSerializer
 )
 from apps.vendors.models import Vendor, Category
+from apps.core.viewsets import TenantScopedViewSetMixin
 
 class OrganizationViewSet(viewsets.ModelViewSet):
     queryset = Organization.objects.all()
     serializer_class = OrganizationSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class DepartmentViewSet(viewsets.ModelViewSet):
+class DepartmentViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Department.objects.all()
     serializer_class = DepartmentSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class WorkflowRuleViewSet(viewsets.ModelViewSet):
+class WorkflowRuleViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = WorkflowRule.objects.filter(is_active=True)
     serializer_class = WorkflowRuleSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class NotificationViewSet(viewsets.ModelViewSet):
+class NotificationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Notification.objects.all().order_by('-created_at')
     serializer_class = NotificationSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     @action(detail=True, methods=['post'], url_path='mark-read')
     def mark_read(self, request, pk=None):
@@ -45,10 +43,9 @@ class NotificationViewSet(viewsets.ModelViewSet):
         notif.save()
         return Response({'status': 'read'})
 
-class PurchaseRequestViewSet(viewsets.ModelViewSet):
+class PurchaseRequestViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = PurchaseRequest.objects.all().order_by('-created_at')
     serializer_class = PurchaseRequestSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     @action(detail=True, methods=['post'], url_path='approve')
     def approve(self, request, pk=None):
@@ -121,35 +118,30 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             'rfq': rfq_serializer.data
         }, status=status.HTTP_201_CREATED)
 
-class PurchaseRequestItemViewSet(viewsets.ModelViewSet):
+class PurchaseRequestItemViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = PurchaseRequestItem.objects.all()
     serializer_class = PurchaseRequestItemSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
 class ApprovalRuleViewSet(viewsets.ModelViewSet):
     queryset = ApprovalRule.objects.all()
     serializer_class = ApprovalRuleSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class ApprovalLogViewSet(viewsets.ModelViewSet):
+class ApprovalLogViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = ApprovalLog.objects.all().order_by('-timestamp')
     serializer_class = ApprovalLogSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class RFQViewSet(viewsets.ModelViewSet):
+class RFQViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = RFQ.objects.all().order_by('-created_at')
     serializer_class = RFQSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class VendorInvitationViewSet(viewsets.ModelViewSet):
+class VendorInvitationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = VendorInvitation.objects.all().order_by('-invited_at')
     serializer_class = VendorInvitationSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class PurchaseOrderViewSet(viewsets.ModelViewSet):
+class PurchaseOrderViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = PurchaseOrder.objects.all().order_by('-created_at')
     serializer_class = PurchaseOrderSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     @action(detail=True, methods=['post'], url_path='advance-status')
     def advance_status(self, request, pk=None):
@@ -194,17 +186,14 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
         serializer = PurchaseOrderSerializer(po)
         return Response({'message': f'Awarded to {vendor.company_name} and generated PO {po.po_number}', 'po': serializer.data}, status=status.HTTP_201_CREATED)
 
-class GoodsReceiptViewSet(viewsets.ModelViewSet):
+class GoodsReceiptViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = GoodsReceipt.objects.all().order_by('-received_date')
     serializer_class = GoodsReceiptSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class InvoiceViewSet(viewsets.ModelViewSet):
+class InvoiceViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Invoice.objects.all().order_by('-created_at')
     serializer_class = InvoiceSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
-class PaymentViewSet(viewsets.ModelViewSet):
+class PaymentViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Payment.objects.all().order_by('-payment_date')
     serializer_class = PaymentSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]

@@ -1,10 +1,12 @@
 import datetime
+import re
 from django.db import transaction
 
 def generate_document_number(doc_prefix: str, organization=None) -> str:
     """
     Concurrency-safe sequence number generator using database transaction locks.
-    Generates gapless numbers in format: <PREFIX>-<YEAR>-<0000N> (e.g. PR-2026-0001)
+    Generates collision-free, gapless numbers in multi-tenant format:
+    e.g. PR-2026-0001 (global) or PR-TAC-2026-0001 (tenant-scoped)
     """
     from apps.procurement.models import DocumentSequence
     
@@ -21,4 +23,15 @@ def generate_document_number(doc_prefix: str, organization=None) -> str:
         seq_obj.save(update_fields=['last_number'])
         next_val = seq_obj.last_number
 
-    return f"{doc_prefix.upper()}-{current_year}-{next_val:04d}"
+    org_tag = ""
+    if organization:
+        name = getattr(organization, 'name', '') or str(getattr(organization, 'id', ''))
+        words = re.findall(r'[A-Za-z0-9]+', name)
+        if len(words) >= 2:
+            org_tag = f"-{''.join([w[0].upper() for w in words[:4]])}"
+        elif len(words) == 1 and len(words[0]) >= 2:
+            org_tag = f"-{words[0][:4].upper()}"
+        else:
+            org_tag = f"-{str(getattr(organization, 'id', 'ORG'))[:4].upper()}"
+
+    return f"{doc_prefix.upper()}{org_tag}-{current_year}-{next_val:04d}"

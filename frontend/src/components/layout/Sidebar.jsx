@@ -14,7 +14,8 @@ import {
   PackageCheck,
   FileCheck,
   CreditCard,
-  Building2
+  Building2,
+  ShieldCheck
 } from 'lucide-react';
 
 export const Sidebar = () => {
@@ -31,6 +32,7 @@ export const Sidebar = () => {
     { path: '/invoices', label: '3-Way Invoices', icon: FileCheck },
     { path: '/payments', label: 'Disbursements', icon: CreditCard },
     { path: '/contract-audit', label: 'Contract Audit Studio', icon: ShieldAlert, badge: 'AI' },
+    { path: '/audit-ledger', label: 'Audit & Compliance', icon: ShieldCheck, badge: 'v5.0' },
     { path: '/copilot-chat', label: 'AI Copilot RAG Chat', icon: Bot, badge: 'AI' },
   ];
 

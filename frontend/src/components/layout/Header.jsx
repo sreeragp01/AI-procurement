@@ -8,11 +8,28 @@ export const Header = () => {
   const { user, switchRole, switchOrganization } = useAuth();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
+  const [organizations, setOrganizations] = useState([
+    { name: 'Apex Global Procurement', id: null },
+    { name: 'BioMed Health Corp', id: null },
+    { name: 'BuildCon Infra Ltd', id: null }
+  ]);
   const [showDropdown, setShowDropdown] = useState(false);
 
   useEffect(() => {
     fetchNotifications();
+    fetchOrganizations();
   }, []);
+
+  const fetchOrganizations = async () => {
+    try {
+      const res = await procurementAPI.getOrganizations();
+      if (res && Array.isArray(res.data) && res.data.length > 0) {
+        setOrganizations(res.data);
+      }
+    } catch (err) {
+      console.warn("Could not load dynamic organizations list, using fallback defaults:", err);
+    }
+  };
 
   const fetchNotifications = async () => {
     try {
@@ -63,13 +80,18 @@ export const Header = () => {
           <Building2 size={16} color="#818CF8" />
           <select 
             value={user?.organization || 'Apex Global Procurement'} 
-            onChange={(e) => switchOrganization(e.target.value)}
+            onChange={(e) => {
+              const selectedOrg = organizations.find(o => o.name === e.target.value);
+              switchOrganization(e.target.value, selectedOrg ? selectedOrg.id : null);
+            }}
             className="form-select"
             style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem', height: '36px' }}
           >
-            <option value="Apex Global Procurement">Org: Apex Global</option>
-            <option value="BioMed Health Corp">Org: BioMed Health</option>
-            <option value="BuildCon Infra Ltd">Org: BuildCon Infra</option>
+            {organizations.map(org => (
+              <option key={org.id || org.name} value={org.name}>
+                Org: {org.name.replace(' Procurement', '').replace(' Corp', '').replace(' Ltd', '')}
+              </option>
+            ))}
           </select>
         </div>
 

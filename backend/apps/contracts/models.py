@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
 from apps.vendors.models import Vendor
+from apps.procurement.models import Organization
 
 class Contract(models.Model):
     class Status(models.TextChoices):
@@ -10,6 +11,7 @@ class Contract(models.Model):
         TERMINATED = 'TERMINATED', 'Terminated'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, null=True, blank=True, related_name='contracts', db_index=True)
     organization_name = models.CharField(max_length=255, default='Apex Global Procurement')
     contract_number = models.CharField(max_length=50, unique=True)
     title = models.CharField(max_length=255)

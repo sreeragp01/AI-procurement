@@ -15,6 +15,7 @@ urlpatterns = [
     path('api/v1/quotations/', include('apps.quotations.urls')),
     path('api/v1/contracts/', include('apps.contracts.urls')),
     path('api/v1/ai/', include('apps.ai_engine.urls')),
+    path('api/v1/audit/', include('apps.audit.urls')),
     path('api/v1/dashboard/', include('apps.dashboard.urls')),
 ]
 

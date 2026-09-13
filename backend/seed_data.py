@@ -75,6 +75,24 @@ def seed_enterprise_data():
     finance_user.set_password('finance123')
     finance_user.save()
 
+    # Seed User Organization Memberships
+    from apps.accounts.models import OrganizationMembership
+    OrganizationMembership.objects.get_or_create(
+        user=admin_user,
+        organization=org_apex,
+        defaults={'role': admin_user.role, 'department': dept_it, 'approval_limit': admin_user.approval_limit, 'is_default': True}
+    )
+    OrganizationMembership.objects.get_or_create(
+        user=manager_user,
+        organization=org_apex,
+        defaults={'role': manager_user.role, 'department': dept_it, 'approval_limit': manager_user.approval_limit, 'is_default': True}
+    )
+    OrganizationMembership.objects.get_or_create(
+        user=finance_user,
+        organization=org_apex,
+        defaults={'role': finance_user.role, 'department': None, 'approval_limit': finance_user.approval_limit, 'is_default': True}
+    )
+
     # 3. Product Categories
     cat_it, _ = Category.objects.get_or_create(name="IT Hardware & Laptops", defaults={"code": "CAT-IT", "description": "Laptops, servers, workstations"})
     cat_raw, _ = Category.objects.get_or_create(name="Industrial Raw Steel", defaults={"code": "CAT-STEEL", "description": "Structural steel and fasteners"})

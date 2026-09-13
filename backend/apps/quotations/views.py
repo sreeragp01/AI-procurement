@@ -5,11 +5,11 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from .models import Quotation, QuotationItem
 from .serializers import QuotationSerializer, QuotationItemSerializer
 from .services import parse_quotation_pdf_ai
+from apps.core.viewsets import TenantScopedViewSetMixin
 
-class QuotationViewSet(viewsets.ModelViewSet):
+class QuotationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Quotation.objects.all().order_by('-created_at')
     serializer_class = QuotationSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
