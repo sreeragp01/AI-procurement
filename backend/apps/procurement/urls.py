@@ -5,7 +5,7 @@ from .views import (
     NotificationViewSet, PurchaseRequestViewSet, PurchaseRequestItemViewSet,
     ApprovalRuleViewSet, ApprovalLogViewSet, RFQViewSet,
     VendorInvitationViewSet, PurchaseOrderViewSet, GoodsReceiptViewSet,
-    InvoiceViewSet, PaymentViewSet
+    InvoiceViewSet, PaymentViewSet, ProcurementSimulationView
 )
 
 router = DefaultRouter()
@@ -25,5 +25,6 @@ router.register(r'invoices', InvoiceViewSet)
 router.register(r'payments', PaymentViewSet)
 
 urlpatterns = [
+    path('simulate-cycle/', ProcurementSimulationView.as_view(), name='procurement-simulate-cycle'),
     path('', include(router.urls)),
 ]

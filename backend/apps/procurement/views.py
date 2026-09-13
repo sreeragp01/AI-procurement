@@ -197,3 +197,29 @@ class InvoiceViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
 class PaymentViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Payment.objects.all().order_by('-payment_date')
     serializer_class = PaymentSerializer
+
+from rest_framework.views import APIView
+from apps.procurement.services.cycle_simulator import simulate_full_procurement_cycle
+
+class ProcurementSimulationView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        org = getattr(request, 'organization', None)
+        if not org and request.user and request.user.is_authenticated:
+            org = getattr(request.user, 'active_organization', None)
+        if not org:
+            org = Organization.objects.first()
+
+        item_title = request.data.get('item_title', 'Dell Precision 5570 Developer Workstations')
+        budget = float(request.data.get('budget', 4000000.00))
+        quantity = int(request.data.get('quantity', 50))
+
+        result = simulate_full_procurement_cycle(
+            organization=org,
+            user=request.user if (request.user and request.user.is_authenticated) else None,
+            item_title=item_title,
+            budget=budget,
+            quantity=quantity
+        )
+        return Response(result, status=status.HTTP_200_OK)

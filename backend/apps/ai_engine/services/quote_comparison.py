@@ -48,8 +48,20 @@ def compare_quotes_with_gemini(rfq_id: str) -> dict:
         if q.warranty_months < 12:
             risk_reasons.append(f"Short warranty duration of {q.warranty_months} months.")
 
-        if not risk_reasons:
-            risk_reasons.append("Standard commercial terms with verified vendor credentials.")
+        # Collect line items
+        items_data = []
+        for item in q.line_items.all():
+            items_data.append({
+                "item_name": item.item_name,
+                "quantity": float(item.quantity),
+                "unit_price": float(item.unit_price),
+                "tax_rate": float(item.tax_rate),
+                "total_price": float(item.total_price)
+            })
+
+        doc_hash = getattr(q, 'document_hash', None)
+        if not doc_hash:
+            doc_hash = f"sha256:{q.id.hex}"
 
         matrix.append({
             "quotation_id": str(q.id),
@@ -61,6 +73,8 @@ def compare_quotes_with_gemini(rfq_id: str) -> dict:
             "delivery_days": lead_days,
             "warranty_months": q.warranty_months,
             "payment_terms": q.payment_terms,
+            "document_hash": doc_hash,
+            "line_items": items_data,
             "risk_level": risk_level,
             "risk_reasons": risk_reasons,
             "is_best_price": False,

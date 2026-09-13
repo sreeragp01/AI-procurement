@@ -86,6 +86,7 @@ export const procurementAPI = {
 
   getPayments: () => customFetch('/payments/'),
   createPayment: (data) => customFetch('/payments/', { method: 'POST', body: JSON.stringify(data) }),
+  simulateCycle: (data = {}) => customFetch('/procurement/simulate-cycle/', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 export const quotationsAPI = {
