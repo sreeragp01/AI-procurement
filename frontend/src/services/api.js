@@ -1,6 +1,18 @@
 const API_BASE_URL = '/api/v1';
 
-const customFetch = async (endpoint, options = {}) => {
+let isRefreshing = false;
+let refreshSubscribers = [];
+
+const subscribeTokenRefresh = (cb) => {
+  refreshSubscribers.push(cb);
+};
+
+const onRefreshed = (token) => {
+  refreshSubscribers.forEach((cb) => cb(token));
+  refreshSubscribers = [];
+};
+
+const customFetch = async (endpoint, options = {}, isRetry = false) => {
   const url = `${API_BASE_URL}${endpoint}`;
   const isFormData = options.body instanceof FormData;
 
@@ -9,7 +21,9 @@ const customFetch = async (endpoint, options = {}) => {
     const token = localStorage.getItem('access_token');
     const orgId = localStorage.getItem('active_org_id');
     if (token) authHeaders['Authorization'] = `Bearer ${token}`;
-    if (orgId) authHeaders['X-Organization-ID'] = orgId;
+    if (orgId && orgId !== 'undefined' && orgId !== 'null' && orgId.trim() !== '') {
+      authHeaders['X-Organization-ID'] = orgId;
+    }
   }
 
   const headers = isFormData
@@ -20,23 +34,75 @@ const customFetch = async (endpoint, options = {}) => {
         ...(options.headers || {}),
       };
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (networkErr) {
+    console.error(`Network fetch failed for ${endpoint}:`, networkErr);
+    throw networkErr;
+  }
 
   const contentType = response.headers.get('content-type');
   let data = null;
   if (contentType && contentType.includes('application/json')) {
-    data = await response.json();
+    data = await response.json().catch(() => null);
   } else {
-    data = await response.text();
+    data = await response.text().catch(() => null);
   }
 
   if (!response.ok) {
     if (response.status === 401 && typeof window !== 'undefined') {
       const isAuthEndpoint = endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register');
-      if (!isAuthEndpoint) {
+      const refreshToken = localStorage.getItem('refresh_token');
+
+      // Attempt automatic JWT refresh if we have a refresh token and this is not an auth attempt
+      if (!isRetry && refreshToken && !isAuthEndpoint && !endpoint.startsWith('/auth/refresh')) {
+        if (!isRefreshing) {
+          isRefreshing = true;
+          try {
+            const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh/`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refresh: refreshToken }),
+            });
+
+            if (refreshRes.ok) {
+              const refreshData = await refreshRes.json();
+              const newAccess = refreshData.access;
+              localStorage.setItem('access_token', newAccess);
+              if (refreshData.refresh) {
+                localStorage.setItem('refresh_token', refreshData.refresh);
+              }
+              isRefreshing = false;
+              onRefreshed(newAccess);
+              return customFetch(endpoint, options, true);
+            } else {
+              isRefreshing = false;
+              // Refresh token is expired or revoked: clear session cleanly
+              localStorage.removeItem('access_token');
+              localStorage.removeItem('refresh_token');
+              localStorage.removeItem('active_org_id');
+              localStorage.removeItem('cached_user');
+              if (window.location.pathname !== '/login' && window.location.pathname !== '/landing') {
+                window.location.href = '/login';
+              }
+            }
+          } catch (refreshErr) {
+            isRefreshing = false;
+            console.warn("Token refresh attempt encountered network error:", refreshErr);
+          }
+        } else {
+          return new Promise((resolve) => {
+            subscribeTokenRefresh(() => {
+              resolve(customFetch(endpoint, options, true));
+            });
+          });
+        }
+      } else if (endpoint === '/auth/me/' && !isRetry) {
+        // Only force logout if the core session verification endpoint /auth/me/ fails
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('active_org_id');
@@ -46,6 +112,7 @@ const customFetch = async (endpoint, options = {}) => {
         }
       }
     }
+
     const error = new Error(`HTTP error! status: ${response.status}`);
     error.data = data;
     error.status = response.status;
@@ -71,7 +138,7 @@ export const vendorsAPI = {
   getVendors: () => customFetch('/vendors/'),
   getVendorById: (id) => customFetch(`/vendors/${id}/`),
   createVendor: (data) => customFetch('/vendors/', { method: 'POST', body: JSON.stringify(data) }),
-  getCategories: () => customFetch('/categories/'),
+  getCategories: () => customFetch('/vendors/categories/'),
 };
 
 export const procurementAPI = {

@@ -4,7 +4,7 @@ from .views import CategoryViewSet, VendorViewSet
 
 router = DefaultRouter()
 router.register(r'categories', CategoryViewSet, basename='category')
-router.register(r'list', VendorViewSet, basename='vendor')
+router.register(r'', VendorViewSet, basename='vendor')
 
 urlpatterns = [
     path('', include(router.urls)),

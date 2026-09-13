@@ -34,20 +34,30 @@ class TenantContextMiddleware(MiddlewareMixin):
     """
     def process_request(self, request):
         user = getattr(request, 'user', None)
-        organization = None
+        if not user or not user.is_authenticated:
+            # Authenticate user from JWT Authorization header or HttpOnly cookie during middleware
+            from apps.accounts.authentication import CookieOrHeaderJWTAuthentication
+            try:
+                auth_result = CookieOrHeaderJWTAuthentication().authenticate(request)
+                if auth_result:
+                    user, _ = auth_result
+                    request.user = user
+            except Exception:
+                pass
 
+        organization = None
         if user and user.is_authenticated:
             # Anti-spoofing verification: if user specified X-Organization-ID, verify authorized membership
             req_org_id = request.headers.get('X-Organization-ID', '').strip()
-            if req_org_id:
+            if req_org_id and req_org_id not in ['undefined', 'null', '']:
                 membership = user.memberships.filter(organization_id=req_org_id, is_active=True).select_related('organization').first()
                 if membership:
                     organization = membership.organization
 
             if not organization:
-                if hasattr(user, 'active_organization'):
+                if hasattr(user, 'active_organization') and user.active_organization:
                     organization = user.active_organization
-                elif hasattr(user, 'organization'):
+                elif hasattr(user, 'organization') and user.organization:
                     organization = user.organization
 
         request.organization = organization

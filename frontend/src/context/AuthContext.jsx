@@ -4,15 +4,35 @@ import { authAPI } from '../services/api';
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Synchronously hydrate from cached_user to guarantee instant zero-blank-screen rendering
+  const [user, setUser] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const cached = localStorage.getItem('cached_user');
+      const token = localStorage.getItem('access_token');
+      if (cached && token) {
+        return JSON.parse(cached);
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [loading, setLoading] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const token = localStorage.getItem('access_token');
+    const cached = localStorage.getItem('cached_user');
+    // Only block with loading state if there is a token but no cached user yet
+    return !!(token && !cached);
+  });
 
   useEffect(() => {
     initAuth();
   }, []);
 
   const initAuth = async () => {
-    const token = localStorage.getItem('access_token');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
     if (!token) {
       setLoading(false);
       return;
@@ -24,7 +44,7 @@ export const AuthProvider = ({ children }) => {
         const userData = res.data;
         const activeOrgId = localStorage.getItem('active_org_id') || userData.organization?.id;
         
-        setUser({
+        const authenticatedUser = {
           id: userData.id,
           email: userData.email,
           firstName: userData.first_name || '',
@@ -42,18 +62,24 @@ export const AuthProvider = ({ children }) => {
           maxMonthlySpend: userData.organization?.max_monthly_spend ?? 5000000,
           organizations: userData.organizations || [],
           isAuthenticated: true
-        });
+        };
 
+        setUser(authenticatedUser);
+        localStorage.setItem('cached_user', JSON.stringify(authenticatedUser));
         if (activeOrgId) {
           localStorage.setItem('active_org_id', activeOrgId);
         }
       }
     } catch (err) {
-      console.warn("Session expired or invalid, signing out:", err);
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('active_org_id');
-      setUser(null);
+      console.warn("Session verification note:", err);
+      // Only clear if 401 specifically returned by auth endpoint
+      if (err && err.status === 401) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('active_org_id');
+        localStorage.removeItem('cached_user');
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -98,6 +124,8 @@ export const AuthProvider = ({ children }) => {
         };
 
         setUser(authenticatedUser);
+        localStorage.setItem('cached_user', JSON.stringify(authenticatedUser));
+        setLoading(false);
         return { success: true, user: authenticatedUser };
       }
     } catch (err) {
@@ -158,6 +186,8 @@ export const AuthProvider = ({ children }) => {
         };
 
         setUser(authenticatedUser);
+        localStorage.setItem('cached_user', JSON.stringify(authenticatedUser));
+        setLoading(false);
         return { success: true, user: authenticatedUser };
       }
     } catch (err) {
@@ -187,6 +217,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('active_org_id');
+      localStorage.removeItem('cached_user');
       setUser(null);
     }
   };

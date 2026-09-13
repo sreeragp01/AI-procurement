@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { CommandPalette } from '../common/CommandPalette';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Sparkles, RefreshCw } from 'lucide-react';
@@ -72,7 +73,9 @@ export const Layout = () => {
           onToggleMobileMenu={() => setIsMobileNavOpen(!isMobileNavOpen)} 
         />
         <main className="page-body">
-          <Outlet />
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
 
