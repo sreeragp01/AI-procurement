@@ -40,11 +40,16 @@ def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
     # 2. COMMITMENT ACTION: CREATE PR & RFQ (Level 4)
     if "create" in prompt_lower and ("rfq" in prompt_lower or "request" in prompt_lower or "pr" in prompt_lower or "laptop" in prompt_lower or "item" in prompt_lower):
         # Extract item/title, quantity, budget
-        quantity_match = re.search(r'(\d+)\s+(?:laptop|item|unit|piece|server|desk|chair|device|fastener|monitor|macbook)', prompt_lower)
+        quantity_match = re.search(r'(\d+)\s+(?:[\w-]+\s+)*(?:laptop|item|unit|piece|server|desk|chair|device|fastener|monitor|macbook)s?', prompt_lower)
         qty = int(quantity_match.group(1)) if quantity_match else 10
 
-        budget_match = re.search(r'(?:₹|rs\.?|under|budget|for)?\s*([\d,]+(?:,\d+)*)', prompt_lower)
-        raw_budget = budget_match.group(1).replace(',', '') if budget_match else "4000000"
+        budget_match = re.search(r'(?:under|budget\s*(?:of)?|worth|costing|price\s*(?:of)?|₹|rs\.?|inr|\$)\s*([\d,]+)', prompt_lower)
+        if not budget_match:
+            large_nums = [n.replace(',', '') for n in re.findall(r'\b\d[\d,]+\b', prompt_lower) if int(n.replace(',', '')) != qty]
+            raw_budget = large_nums[0] if large_nums else "4000000"
+        else:
+            raw_budget = budget_match.group(1).replace(',', '')
+
         try:
             budget = Decimal(raw_budget)
         except Exception:
@@ -116,16 +121,10 @@ def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
             "approval_chain": approval_chain
         }
 
-    # 3. Read-Only queries (Level 0)
+    # 3. Read-Only / Analytical Questions (Pass through to Gemini AI & RAG Engine)
     return {
-        "action_executed": True,
+        "is_action": False,
+        "action_executed": False,
         "requires_confirmation": False,
         "paal_level": PAALLevel.LEVEL_0_READ.value,
-        "reply_markdown": (
-            f"### 🤖 Procurement Copilot Query Response\n\n"
-            f"Received: \"{prompt}\"\n\n"
-            f"- **Tenant Context**: {org.name if org else 'Default Organization'}\n"
-            f"- **User Role**: {user.role if (user and user.is_authenticated) else 'Anonymous'}\n"
-            f"- All procurement databases, vendors, and contract ledgers are operational."
-        )
     }
