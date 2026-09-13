@@ -131,19 +131,25 @@ export const Header = ({ onOpenCommandPalette, onToggleMobileMenu }) => {
       {/* Right Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
         {/* Startup Plan Badge with Design System 2.0 Pulse */}
-        <div style={{
-          background: user?.plan === 'TRIAL' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(99, 102, 241, 0.12)',
-          border: user?.plan === 'TRIAL' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(99, 102, 241, 0.35)',
-          color: user?.plan === 'TRIAL' ? '#34D399' : '#818CF8',
-          padding: '0.3rem 0.65rem',
-          borderRadius: '10px',
-          fontSize: '0.74rem',
-          fontWeight: 800,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.45rem',
-          letterSpacing: '0.02em'
-        }}>
+        <div 
+          onClick={() => navigate('/profile')}
+          style={{
+            background: user?.plan === 'TRIAL' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(99, 102, 241, 0.12)',
+            border: user?.plan === 'TRIAL' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(99, 102, 241, 0.35)',
+            color: user?.plan === 'TRIAL' ? '#34D399' : '#818CF8',
+            padding: '0.3rem 0.65rem',
+            borderRadius: '10px',
+            fontSize: '0.74rem',
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+            letterSpacing: '0.02em',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+          title="Click to view Subscription & Plan Details (/profile)"
+        >
           <span className={`pulse-dot ${user?.plan === 'TRIAL' ? 'pulse-dot-emerald' : 'pulse-dot-indigo'}`}></span>
           <Zap size={13} />
           <span>{user?.plan === 'TRIAL' ? `Growth Trial: ${user?.daysLeftInTrial ?? 14}d left` : `${user?.plan || 'PRO'} Tier`}</span>
@@ -267,26 +273,33 @@ export const Header = ({ onOpenCommandPalette, onToggleMobileMenu }) => {
 
         {/* Profile & Logout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', borderLeft: '1px solid var(--border-color)', paddingLeft: '0.85rem' }}>
-          <div style={{
-            width: '34px',
-            height: '34px',
-            borderRadius: '50%',
-            background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 800,
-            color: '#FFF',
-            fontSize: '0.85rem'
-          }}>
-            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-          </div>
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#FFF', maxWidth: '120px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {user?.name || 'Authorized User'}
+          <div 
+            onClick={() => navigate('/profile')}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', borderRadius: '8px', padding: '2px 6px', transition: 'background 0.15s ease' }}
+            title="Open User & Organization Profile"
+            className="user-header-profile-btn"
+          >
+            <div style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '50%',
+              background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              color: '#FFF',
+              fontSize: '0.85rem'
+            }}>
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
-            <div style={{ fontSize: '0.68rem', color: '#818CF8', fontWeight: 600 }}>
-              {user?.role || 'Admin'}
+            <div>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#FFF', maxWidth: '120px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user?.name || 'Authorized User'}
+              </div>
+              <div style={{ fontSize: '0.68rem', color: '#818CF8', fontWeight: 600 }}>
+                {user?.role || 'Admin'} • Profile
+              </div>
             </div>
           </div>
           <button 

@@ -35,6 +35,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
     { path: '/contract-audit', label: 'Contract Audit Studio', icon: ShieldAlert, badge: 'AI' },
     { path: '/audit-ledger', label: 'Audit & Compliance', icon: ShieldCheck, badge: 'v5.0' },
     { path: '/copilot-chat', label: 'AI Copilot RAG Chat', icon: Bot, badge: 'AI' },
+    { path: '/profile', label: 'Profile & Organization', icon: UserCheck, badge: 'PRO' },
   ];
 
   return (

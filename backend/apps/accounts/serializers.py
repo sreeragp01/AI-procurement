@@ -70,8 +70,12 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'name', 'role', 'organization_name', 'phone', 'organization', 'organizations', 'created_at')
-        read_only_fields = ('id', 'created_at')
+        fields = (
+            'id', 'email', 'first_name', 'last_name', 'name', 'role', 
+            'organization_name', 'department_name', 'approval_limit', 'phone', 
+            'organization', 'organizations', 'created_at'
+        )
+        read_only_fields = ('id', 'email', 'created_at')
 
     def get_name(self, obj):
         return f"{obj.first_name} {obj.last_name}".strip() or obj.email
@@ -83,6 +87,7 @@ class UserSerializer(serializers.ModelSerializer):
         return {
             'id': str(org.id),
             'name': org.name,
+            'domain': org.domain,
             'plan_tier': org.plan_tier,
             'days_left_in_trial': org.days_left_in_trial,
             'max_monthly_spend': float(org.max_monthly_spend) if org.max_monthly_spend else 5000000.0,
@@ -101,6 +106,87 @@ class UserSerializer(serializers.ModelSerializer):
                 'days_left_in_trial': m.organization.days_left_in_trial
             })
         return result
+
+    def update(self, instance, validated_data):
+        instance.first_name = validated_data.get('first_name', instance.first_name)
+        instance.last_name = validated_data.get('last_name', instance.last_name)
+        instance.phone = validated_data.get('phone', instance.phone)
+        instance.department_name = validated_data.get('department_name', instance.department_name)
+        
+        new_org_name = validated_data.get('organization_name')
+        if new_org_name:
+            instance.organization_name = new_org_name
+            org = instance.active_organization
+            if org and instance.role == User.Role.ADMIN:
+                org.name = new_org_name
+                org.save()
+
+        instance.save()
+        return instance
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(required=True, write_only=True)
+    new_password = serializers.CharField(required=True, write_only=True, min_length=8)
+
+    def validate_current_password(self, value):
+        user = self.context['request'].user
+        if not user.check_password(value):
+            raise serializers.ValidationError("Current password does not match.")
+        return value
+
+    def validate_new_password(self, value):
+        if len(value) < 8:
+            raise serializers.ValidationError("Password must be at least 8 characters long.")
+        if not re.search(r"[A-Za-z]", value):
+            raise serializers.ValidationError("Password must contain at least one letter.")
+        if not re.search(r"\d", value):
+            raise serializers.ValidationError("Password must contain at least one number.")
+        return value
+
+    def save(self, **kwargs):
+        user = self.context['request'].user
+        user.set_password(self.validated_data['new_password'])
+        user.save()
+        return user
+
+class UserInviteSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    first_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    last_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    role = serializers.ChoiceField(choices=User.Role.choices, default=User.Role.PROCUREMENT_MANAGER)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default='')
+
+    def create(self, validated_data):
+        import uuid
+        request_user = self.context['request'].user
+        active_org = getattr(self.context['request'], 'organization', None) or request_user.active_organization
+        
+        email = validated_data['email'].strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+        if not user:
+            temp_password = f"Procure@{uuid.uuid4().hex[:6].upper()}!"
+            user = User.objects.create_user(
+                email=email,
+                password=temp_password,
+                first_name=validated_data.get('first_name', ''),
+                last_name=validated_data.get('last_name', ''),
+                role=validated_data.get('role', User.Role.PROCUREMENT_MANAGER),
+                organization_name=active_org.name if active_org else request_user.organization_name,
+                phone=validated_data.get('phone', '')
+            )
+        
+        if active_org:
+            OrganizationMembership.objects.get_or_create(
+                user=user,
+                organization=active_org,
+                defaults={
+                    'role': validated_data.get('role', User.Role.PROCUREMENT_MANAGER),
+                    'is_active': True,
+                    'is_default': True
+                }
+            )
+
+        return user
 
 class RegisterSerializer(serializers.Serializer):
     """

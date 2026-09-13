@@ -60,6 +60,10 @@ export const authAPI = {
   register: (userData) => customFetch('/auth/register/', { method: 'POST', body: JSON.stringify(userData) }),
   logout: (refreshToken) => customFetch('/auth/logout/', { method: 'POST', body: JSON.stringify({ refresh: refreshToken }) }),
   getMe: () => customFetch('/auth/me/'),
+  updateProfile: (profileData) => customFetch('/auth/me/', { method: 'PATCH', body: JSON.stringify(profileData) }),
+  changePassword: (passwordData) => customFetch('/auth/change-password/', { method: 'POST', body: JSON.stringify(passwordData) }),
+  getTeamMembers: () => customFetch('/auth/users/'),
+  inviteTeamMember: (memberData) => customFetch('/auth/users/', { method: 'POST', body: JSON.stringify(memberData) }),
   refreshToken: (refreshToken) => customFetch('/auth/refresh/', { method: 'POST', body: JSON.stringify({ refresh: refreshToken }) }),
 };
 
@@ -72,6 +76,7 @@ export const vendorsAPI = {
 
 export const procurementAPI = {
   getOrganizations: () => customFetch('/organizations/'),
+  updateOrganization: (id, data) => customFetch(`/organizations/${id}/`, { method: 'PATCH', body: JSON.stringify(data) }),
   getDepartments: () => customFetch('/departments/'),
 
   getPurchaseRequests: () => customFetch('/purchase-requests/'),

@@ -20,7 +20,8 @@ import {
   PlusCircle, 
   Sparkles, 
   CornerDownLeft,
-  X
+  X,
+  UserCheck
 } from 'lucide-react';
 
 export const CommandPalette = ({ isOpen, onClose }) => {
@@ -50,6 +51,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
     { id: 'nav-inv', title: 'Invoices & Automated 3-Way Matching', category: 'Modules', icon: FileCheck, path: '/invoices' },
     { id: 'nav-pay', title: 'Bank Disbursements (RTGS & Wire)', category: 'Modules', icon: CreditCard, path: '/payments' },
     { id: 'nav-audit', title: 'Audit Ledger & SHA-256 Tamper Proofs', category: 'Modules', icon: ShieldCheck, path: '/audit-ledger' },
+    { id: 'nav-prof', title: 'User Profile, Organization & Billing Settings', category: 'Modules', icon: UserCheck, path: '/profile', shortcut: 'ME' },
   ];
 
   // Filter items based on search query

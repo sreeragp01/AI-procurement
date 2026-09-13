@@ -6,7 +6,10 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 
-from .serializers import UserSerializer, RegisterSerializer, CustomTokenObtainPairSerializer
+from .serializers import (
+    UserSerializer, RegisterSerializer, CustomTokenObtainPairSerializer,
+    ChangePasswordSerializer, UserInviteSerializer
+)
 from apps.audit.services import AuditService
 
 User = get_user_model()
@@ -64,6 +67,40 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
 
+    def perform_update(self, serializer):
+        user = serializer.save()
+        AuditService.record(
+            event_type="USER_PROFILE_UPDATED",
+            organization=user.active_organization,
+            actor_user=user,
+            actor_type="HUMAN",
+            entity_type="User",
+            entity_id=str(user.id),
+            metadata={"email": user.email}
+        )
+
+class ChangePasswordView(APIView):
+    """
+    Secure password update endpoint.
+    """
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        if serializer.is_valid():
+            serializer.save()
+            AuditService.record(
+                event_type="USER_PASSWORD_CHANGED",
+                organization=request.user.active_organization,
+                actor_user=request.user,
+                actor_type="HUMAN",
+                entity_type="User",
+                entity_id=str(request.user.id),
+                metadata={"email": request.user.email}
+            )
+            return Response({'message': 'Password updated successfully.'}, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 class LogoutView(APIView):
     """
     Secure Logout View. Revokes refresh token.
@@ -80,9 +117,9 @@ class LogoutView(APIView):
         except Exception:
             return Response({'message': 'Session cleared.'}, status=status.HTTP_200_OK)
 
-class UserListView(generics.ListAPIView):
+class UserListView(generics.ListCreateAPIView):
     """
-    Tenant-scoped user listing for team management.
+    Tenant-scoped user listing and colleague invitation for team management.
     """
     serializer_class = UserSerializer
     permission_classes = (permissions.IsAuthenticated,)
@@ -92,6 +129,21 @@ class UserListView(generics.ListAPIView):
         if not org and hasattr(self.request.user, 'active_organization'):
             org = self.request.user.active_organization
         if org:
-            # Users belonging to this organization
             return User.objects.filter(memberships__organization=org, memberships__is_active=True).distinct()
         return User.objects.filter(id=self.request.user.id)
+
+    def create(self, request, *args, **kwargs):
+        serializer = UserInviteSerializer(data=request.data, context={'request': request})
+        if serializer.is_valid():
+            user = serializer.save()
+            AuditService.record(
+                event_type="USER_INVITED",
+                organization=request.user.active_organization,
+                actor_user=request.user,
+                actor_type="HUMAN",
+                entity_type="User",
+                entity_id=str(user.id),
+                metadata={"email": user.email, "role": user.role}
+            )
+            return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
