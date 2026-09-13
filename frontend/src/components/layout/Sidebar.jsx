@@ -16,6 +16,7 @@ import {
   CreditCard,
   Building2,
   ShieldCheck,
+  UserCheck,
   X
 } from 'lucide-react';
 
