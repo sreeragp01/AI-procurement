@@ -13,10 +13,14 @@ class ContractViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
 class ContractAuditUploadView(APIView):
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
+        org = getattr(request, 'organization', None)
+        if not org and hasattr(request.user, 'active_organization'):
+            org = request.user.active_organization
+
         title = request.data.get('title', 'Master SLA & Hardware Contract')
         vendor_id = request.data.get('vendor')
         document = request.FILES.get('document')
@@ -25,6 +29,7 @@ class ContractAuditUploadView(APIView):
             return Response({'error': 'vendor ID is required'}, status=status.HTTP_400_BAD_REQUEST)
 
         contract = Contract.objects.create(
+            organization=org,
             title=title,
             vendor_id=vendor_id,
             start_date=request.data.get('start_date', '2026-08-01'),

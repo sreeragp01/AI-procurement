@@ -1,50 +1,180 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { authAPI } from '../services/api';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState({
-    email: 'admin@apexprocure.com',
-    name: 'Sreerag Manager',
-    role: 'ADMIN',
-    roleLabel: 'System Administrator',
-    organization: 'Apex Global Procurement',
-    isAuthenticated: true
-  });
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const login = (loginData) => {
-    const rolesMap = {
-      'ADMIN': 'System Administrator',
-      'PROCUREMENT_MANAGER': 'Procurement Manager',
-      'VENDOR': 'TechCorp Vendor Portal',
-      'FINANCE': 'Finance Approver'
-    };
-    setUser({
-      email: loginData.email,
-      name: `${loginData.first_name || 'Sreerag'} ${loginData.last_name || 'Manager'}`,
-      role: loginData.role || 'ADMIN',
-      roleLabel: rolesMap[loginData.role] || 'System Administrator',
-      organization: loginData.organization_name || 'Apex Global Procurement',
-      isAuthenticated: true
-    });
+  useEffect(() => {
+    initAuth();
+  }, []);
+
+  const initAuth = async () => {
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await authAPI.getMe();
+      if (res && res.data) {
+        const userData = res.data;
+        const activeOrgId = localStorage.getItem('active_org_id') || userData.organization?.id;
+        
+        setUser({
+          id: userData.id,
+          email: userData.email,
+          name: userData.name || `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.email,
+          role: userData.role || 'ADMIN',
+          organization: userData.organization?.name || userData.organization_name || 'Apex Global Procurement',
+          organizationId: activeOrgId,
+          plan: userData.organization?.plan_tier || 'TRIAL',
+          daysLeftInTrial: userData.organization?.days_left_in_trial ?? 14,
+          maxMonthlySpend: userData.organization?.max_monthly_spend ?? 5000000,
+          organizations: userData.organizations || [],
+          isAuthenticated: true
+        });
+
+        if (activeOrgId) {
+          localStorage.setItem('active_org_id', activeOrgId);
+        }
+      }
+    } catch (err) {
+      console.warn("Session expired or invalid, signing out:", err);
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('active_org_id');
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const logout = () => {
-    setUser(prev => ({ ...prev, isAuthenticated: false }));
+  const login = async (credentials) => {
+    setLoading(true);
+    try {
+      const res = await authAPI.login({
+        email: credentials.email,
+        password: credentials.password
+      });
+
+      if (res && res.data) {
+        const { access, refresh, user: userData } = res.data;
+        localStorage.setItem('access_token', access);
+        if (refresh) localStorage.setItem('refresh_token', refresh);
+
+        const activeOrgId = userData.organization?.id;
+        if (activeOrgId) {
+          localStorage.setItem('active_org_id', activeOrgId);
+        }
+
+        const authenticatedUser = {
+          id: userData.id,
+          email: userData.email,
+          name: userData.name || `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.email,
+          role: userData.role || 'ADMIN',
+          organization: userData.organization?.name || userData.organization_name || 'My Organization',
+          organizationId: activeOrgId,
+          plan: userData.organization?.plan_tier || 'TRIAL',
+          daysLeftInTrial: userData.organization?.days_left_in_trial ?? 14,
+          maxMonthlySpend: userData.organization?.max_monthly_spend ?? 5000000,
+          organizations: userData.organizations || [],
+          isAuthenticated: true
+        };
+
+        setUser(authenticatedUser);
+        return { success: true, user: authenticatedUser };
+      }
+    } catch (err) {
+      console.error("Login failed:", err);
+      let errorMsg = "Invalid email or password.";
+      if (err.data) {
+        if (typeof err.data === 'string') errorMsg = err.data;
+        else if (err.data.detail) errorMsg = err.data.detail;
+        else if (err.data.non_field_errors) errorMsg = err.data.non_field_errors[0];
+      }
+      throw new Error(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const register = async (formData) => {
+    setLoading(true);
+    try {
+      const res = await authAPI.register({
+        email: formData.email,
+        password: formData.password,
+        first_name: formData.first_name,
+        last_name: formData.last_name,
+        company_name: formData.company_name,
+        role: formData.role || 'ADMIN',
+        phone: formData.phone || ''
+      });
+
+      if (res && res.data) {
+        const { access, refresh, user: userData } = res.data;
+        localStorage.setItem('access_token', access);
+        if (refresh) localStorage.setItem('refresh_token', refresh);
+
+        const activeOrgId = userData.organization?.id;
+        if (activeOrgId) {
+          localStorage.setItem('active_org_id', activeOrgId);
+        }
+
+        const authenticatedUser = {
+          id: userData.id,
+          email: userData.email,
+          name: userData.name || `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || userData.email,
+          role: userData.role || 'ADMIN',
+          organization: userData.organization?.name || formData.company_name,
+          organizationId: activeOrgId,
+          plan: userData.organization?.plan_tier || 'TRIAL',
+          daysLeftInTrial: userData.organization?.days_left_in_trial ?? 14,
+          maxMonthlySpend: userData.organization?.max_monthly_spend ?? 5000000,
+          organizations: userData.organizations || [],
+          isAuthenticated: true
+        };
+
+        setUser(authenticatedUser);
+        return { success: true, user: authenticatedUser };
+      }
+    } catch (err) {
+      console.error("Registration failed:", err);
+      let errorMsg = "Registration failed. Please check your inputs.";
+      if (err.data) {
+        if (typeof err.data === 'string') errorMsg = err.data;
+        else if (err.data.email) errorMsg = err.data.email[0];
+        else if (err.data.password) errorMsg = err.data.password[0];
+        else if (err.data.detail) errorMsg = err.data.detail;
+      }
+      throw new Error(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      const refresh = localStorage.getItem('refresh_token');
+      if (refresh) {
+        await authAPI.logout(refresh).catch(() => {});
+      }
+    } catch (err) {
+      console.warn("Logout API warning:", err);
+    } finally {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('active_org_id');
+      setUser(null);
+    }
   };
 
   const switchRole = (newRole) => {
-    const rolesMap = {
-      'ADMIN': 'System Administrator',
-      'PROCUREMENT_MANAGER': 'Procurement Manager',
-      'VENDOR': 'TechCorp Vendor Portal',
-      'FINANCE': 'Finance Approver'
-    };
-    setUser(prev => ({
-      ...prev,
-      role: newRole,
-      roleLabel: rolesMap[newRole] || newRole
-    }));
+    setUser(prev => prev ? ({ ...prev, role: newRole }) : null);
   };
 
   const switchOrganization = (orgName, orgId = null) => {
@@ -53,15 +183,24 @@ export const AuthProvider = ({ children }) => {
     } else {
       localStorage.removeItem('active_org_id');
     }
-    setUser(prev => ({
+    setUser(prev => prev ? ({
       ...prev,
       organization: orgName,
       organizationId: orgId
-    }));
+    }) : null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, switchRole, switchOrganization }}>
+    <AuthContext.Provider value={{ 
+      user, 
+      loading, 
+      login, 
+      register, 
+      logout, 
+      switchRole, 
+      switchOrganization,
+      refreshUser: initAuth
+    }}>
       {children}
     </AuthContext.Provider>
   );

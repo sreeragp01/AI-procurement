@@ -166,13 +166,19 @@ class PurchaseOrderViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
         vendor_id = request.data.get('vendor_id')
         total_amount = request.data.get('total_amount', 3600000.00)
 
-        if not rfq_id or not vendor_id:
-            return Response({'error': 'rfq_id and vendor_id required'}, status=status.HTTP_400_BAD_REQUEST)
+        org = self.get_tenant()
+        try:
+            rfq = RFQ.objects.get(id=rfq_id, organization=org) if org else RFQ.objects.get(id=rfq_id)
+        except RFQ.DoesNotExist:
+            return Response({'error': 'RFQ not found in your organization'}, status=status.HTTP_404_NOT_FOUND)
 
-        rfq = RFQ.objects.get(id=rfq_id)
-        vendor = Vendor.objects.get(id=vendor_id)
+        try:
+            vendor = Vendor.objects.get(id=vendor_id)
+        except Vendor.DoesNotExist:
+            return Response({'error': 'Vendor not found'}, status=status.HTTP_404_NOT_FOUND)
 
         po = PurchaseOrder.objects.create(
+            organization=org or getattr(rfq, 'organization', None),
             rfq=rfq,
             selected_vendor=vendor,
             total_amount=total_amount,

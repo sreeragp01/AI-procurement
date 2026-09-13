@@ -5,13 +5,38 @@ from apps.vendors.models import Category, Vendor
 from apps.core.managers import TenantManager
 
 class Organization(models.Model):
+    class PlanTier(models.TextChoices):
+        TRIAL = 'TRIAL', 'Growth Free Trial (14 Days)'
+        STARTER = 'STARTER', 'Starter Startup Tier'
+        GROWTH = 'GROWTH', 'Growth Pro Tier'
+        ENTERPRISE = 'ENTERPRISE', 'Enterprise Unlimited'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     domain = models.CharField(max_length=100, blank=True)
+    plan_tier = models.CharField(max_length=30, choices=PlanTier.choices, default=PlanTier.TRIAL)
+    trial_ends_at = models.DateTimeField(null=True, blank=True)
+    max_monthly_spend = models.DecimalField(max_digits=14, decimal_places=2, default=5000000.00, help_text="Monthly spend cap based on plan")
+    is_plan_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def save(self, *args, **kwargs):
+        if not self.trial_ends_at:
+            from django.utils import timezone
+            from datetime import timedelta
+            self.trial_ends_at = timezone.now() + timedelta(days=14)
+        super().save(*args, **kwargs)
+
+    @property
+    def days_left_in_trial(self):
+        if not self.trial_ends_at:
+            return 0
+        from django.utils import timezone
+        diff = self.trial_ends_at - timezone.now()
+        return max(0, diff.days)
+
     def __str__(self):
-        return self.name
+        return f"{self.name} ({self.get_plan_tier_display()})"
 
 class Department(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -331,7 +356,14 @@ class Payment(models.Model):
     def save(self, *args, **kwargs):
         if not self.payment_number:
             from apps.services.sequence_service import generate_document_number
-            self.payment_number = generate_document_number('PAY', None)
+            org = None
+            if self.invoice and hasattr(self.invoice, 'purchase_order') and self.invoice.purchase_order:
+                org = getattr(self.invoice.purchase_order, 'organization', None)
+            doc_num = generate_document_number('PAY', org)
+            # Ensure collision-free unique payment number
+            while Payment.objects.filter(payment_number=doc_num).exists():
+                doc_num = generate_document_number('PAY', org)
+            self.payment_number = doc_num
         super().save(*args, **kwargs)
 
     def __str__(self):

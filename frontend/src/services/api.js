@@ -34,8 +34,21 @@ const customFetch = async (endpoint, options = {}) => {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== 'undefined') {
+      const isAuthEndpoint = endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register');
+      if (!isAuthEndpoint) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('active_org_id');
+        localStorage.removeItem('cached_user');
+        if (window.location.pathname !== '/login' && window.location.pathname !== '/landing') {
+          window.location.href = '/login';
+        }
+      }
+    }
     const error = new Error(`HTTP error! status: ${response.status}`);
     error.data = data;
+    error.status = response.status;
     throw error;
   }
 
@@ -45,6 +58,9 @@ const customFetch = async (endpoint, options = {}) => {
 export const authAPI = {
   login: (credentials) => customFetch('/auth/login/', { method: 'POST', body: JSON.stringify(credentials) }),
   register: (userData) => customFetch('/auth/register/', { method: 'POST', body: JSON.stringify(userData) }),
+  logout: (refreshToken) => customFetch('/auth/logout/', { method: 'POST', body: JSON.stringify({ refresh: refreshToken }) }),
+  getMe: () => customFetch('/auth/me/'),
+  refreshToken: (refreshToken) => customFetch('/auth/refresh/', { method: 'POST', body: JSON.stringify({ refresh: refreshToken }) }),
 };
 
 export const vendorsAPI = {

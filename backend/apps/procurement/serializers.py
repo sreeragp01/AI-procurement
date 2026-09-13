@@ -7,6 +7,8 @@ from .models import (
 from apps.vendors.serializers import CategorySerializer, VendorSerializer
 
 class OrganizationSerializer(serializers.ModelSerializer):
+    days_left_in_trial = serializers.ReadOnlyField()
+
     class Meta:
         model = Organization
         fields = '__all__'

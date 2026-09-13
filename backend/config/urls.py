@@ -12,6 +12,7 @@ urlpatterns = [
     path('api/v1/auth/', include('apps.accounts.urls')),
     path('api/v1/vendors/', include('apps.vendors.urls')),
     path('api/v1/procurement/', include('apps.procurement.urls')),
+    path('api/v1/', include('apps.procurement.urls')),
     path('api/v1/quotations/', include('apps.quotations.urls')),
     path('api/v1/contracts/', include('apps.contracts.urls')),
     path('api/v1/ai/', include('apps.ai_engine.urls')),

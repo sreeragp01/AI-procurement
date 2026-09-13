@@ -13,12 +13,17 @@ def generate_document_number(doc_prefix: str, organization=None) -> str:
     current_year = datetime.datetime.now().year
     
     with transaction.atomic():
-        seq_obj, created = DocumentSequence.objects.select_for_update().get_or_create(
-            prefix=doc_prefix.upper(),
-            year=current_year,
-            organization=organization,
-            defaults={'last_number': 0}
-        )
+        if organization is None:
+            seq_obj = DocumentSequence.objects.filter(prefix=doc_prefix.upper(), year=current_year, organization__isnull=True).first()
+            if not seq_obj:
+                seq_obj = DocumentSequence.objects.create(prefix=doc_prefix.upper(), year=current_year, organization=None, last_number=0)
+        else:
+            seq_obj, _ = DocumentSequence.objects.get_or_create(
+                prefix=doc_prefix.upper(),
+                year=current_year,
+                organization=organization,
+                defaults={'last_number': 0}
+            )
         seq_obj.last_number += 1
         seq_obj.save(update_fields=['last_number'])
         next_val = seq_obj.last_number

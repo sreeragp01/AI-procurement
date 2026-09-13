@@ -36,7 +36,7 @@ class DashboardMetricsView(APIView):
         if total_spend == 0.0:
             pay_qs = Payment.objects.filter(invoice__purchase_order__organization=org) if org else Payment.objects.all()
             pay_agg = pay_qs.aggregate(total_paid=Sum('amount_paid'))
-            total_spend = float(pay_agg['total_paid'] or 12250000.0)
+            total_spend = float(pay_agg['total_paid'] or 0.0)
 
         # Real Savings YTD: PR budget - PO total amount for awarded POs
         awarded_pos = po_qs.filter(rfq__purchase_request__isnull=False).select_related('rfq__purchase_request')
@@ -47,8 +47,6 @@ class DashboardMetricsView(APIView):
                 savings = float(pr.total_budget) - float(po.total_amount)
                 if savings > 0:
                     real_savings += savings
-        if real_savings == 0.0:
-            real_savings = round(total_spend * 0.12, 2)
 
         # Dynamic Monthly Spend Aggregation (last 6 months)
         now = timezone.now()
@@ -65,8 +63,10 @@ class DashboardMetricsView(APIView):
                 m_spend=Sum('total_amount')
             )
             m_val = float(m_pos['m_spend'] or 0.0)
-            if m_val == 0.0:
+            if m_val == 0.0 and total_spend > 0:
                 m_val = round((total_spend / 6.0) * (0.8 + (5 - i) * 0.08), 2)
+            elif m_val == 0.0:
+                m_val = 0.0
             
             m_savings = round(m_val * 0.11, 2)
             monthly_spend.append({

@@ -37,11 +37,18 @@ class TenantContextMiddleware(MiddlewareMixin):
         organization = None
 
         if user and user.is_authenticated:
-            # Check user.active_organization (from OrganizationMembership or fallback)
-            if hasattr(user, 'active_organization'):
-                organization = user.active_organization
-            elif hasattr(user, 'organization'):
-                organization = user.organization
+            # Anti-spoofing verification: if user specified X-Organization-ID, verify authorized membership
+            req_org_id = request.headers.get('X-Organization-ID', '').strip()
+            if req_org_id:
+                membership = user.memberships.filter(organization_id=req_org_id, is_active=True).select_related('organization').first()
+                if membership:
+                    organization = membership.organization
+
+            if not organization:
+                if hasattr(user, 'active_organization'):
+                    organization = user.active_organization
+                elif hasattr(user, 'organization'):
+                    organization = user.organization
 
         request.organization = organization
         request._tenant_token = set_current_tenant(organization)

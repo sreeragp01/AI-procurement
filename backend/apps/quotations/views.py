@@ -31,6 +31,14 @@ class QuotationUploadView(APIView):
         if not rfq_id or not vendor_id:
             return Response({'error': 'rfq and vendor IDs are required'}, status=status.HTTP_400_BAD_REQUEST)
 
+        org = getattr(request, 'organization', None)
+        if not org and request.user and request.user.is_authenticated:
+            org = getattr(request.user, 'active_organization', None)
+
+        from apps.procurement.models import RFQ
+        if org and not RFQ.objects.filter(id=rfq_id, organization=org).exists():
+            return Response({'error': 'Access denied: RFQ not found in your organization.'}, status=status.HTTP_403_FORBIDDEN)
+
         quotation, created = Quotation.objects.get_or_create(
             rfq_id=rfq_id,
             vendor_id=vendor_id,
