@@ -21,12 +21,15 @@ import {
   ChevronUp,
   Hash,
   Layers,
-  FileCheck
+  FileCheck,
+  Share2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ShareModal } from '../components/common/ShareModal';
 
 export const AIQuoteComparison = () => {
   const navigate = useNavigate();
+  const [showShareModal, setShowShareModal] = useState(false);
 
   const [data, setData] = useState({
     rfq_id: "RFQ-2026-0001",
@@ -179,6 +182,10 @@ export const AIQuoteComparison = () => {
         </div>
         
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <button className="btn btn-secondary" onClick={() => setShowShareModal(true)}>
+            <Share2 size={16} color="#818CF8" /> Share Matrix
+          </button>
+
           <button className="btn btn-secondary" onClick={() => setShowUploadModal(true)}>
             <Upload size={16} /> Upload Quote PDF
           </button>
@@ -467,6 +474,21 @@ export const AIQuoteComparison = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Multi-Channel Share Modal */}
+      {showShareModal && (
+        <ShareModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          title={`AI Quote Decision Matrix: ${data.rfq_id}`}
+          docType="QUOTE_MATRIX"
+          data={{
+            ...data,
+            winner: data.best_overall_vendor,
+            bids_count: data.comparison_matrix?.length || 2
+          }}
+        />
       )}
     </div>
   );

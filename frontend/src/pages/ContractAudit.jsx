@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Dropzone } from '../components/common/Dropzone';
-import { ShieldAlert, AlertTriangle, FileCheck, CheckCircle, Upload, ShieldCheck, FileText, ArrowRight, Plus } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, FileCheck, CheckCircle, Upload, ShieldCheck, FileText, ArrowRight, Plus, Share2 } from 'lucide-react';
+import { ShareModal } from '../components/common/ShareModal';
 
 export const ContractAudit = () => {
+  const [showShareModal, setShowShareModal] = useState(false);
   const [auditResult, setAuditResult] = useState({
     contract_title: "Annual Hardware Maintenance & SLA Contract (CNT-2026-0001)",
     vendor_name: "Global Steel & Infra",
@@ -54,9 +56,14 @@ export const ContractAudit = () => {
             Scan scanned contract PDFs for missing indemnity clauses, penalty risks, and renewal traps.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowModal(true)}>
-          <Upload size={16} /> Upload New Contract PDF
-        </button>
+        <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <button className="btn btn-secondary" onClick={() => setShowShareModal(true)}>
+            <Share2 size={16} color="#818CF8" /> Share Legal Audit
+          </button>
+          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+            <Upload size={16} /> Upload New Contract PDF
+          </button>
+        </div>
       </div>
 
       {/* Split-Screen Document Intelligence Verification Studio (v3.0 Feature) */}
@@ -230,6 +237,21 @@ export const ContractAudit = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Multi-Channel Share Modal */}
+      {showShareModal && (
+        <ShareModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          title={auditResult.contract_title}
+          docType="CONTRACT_AUDIT"
+          data={{
+            ...auditResult,
+            risk_score: auditResult.risk_level,
+            risk_number: `${auditResult.overall_risk_score}/100`
+          }}
+        />
       )}
     </div>
   );

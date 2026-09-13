@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { 
   ShoppingBag, Truck, CheckCircle, Clock, PackageCheck, AlertCircle, 
-  ArrowRight, Printer, Check, Search, Filter, ShieldCheck, Download 
+  ArrowRight, Printer, Check, Search, Filter, ShieldCheck, Download, Share2 
 } from 'lucide-react';
 import { POInvoiceModal } from '../components/common/POInvoiceModal';
+import { ShareModal } from '../components/common/ShareModal';
 import { useToast } from '../context/ToastContext';
 
 export const PurchaseOrders = () => {
   const toast = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedPO, setSelectedPO] = useState(null);
+  const [sharePO, setSharePO] = useState(null);
 
   const [orders, setOrders] = useState([
     {
@@ -43,8 +46,6 @@ export const PurchaseOrders = () => {
       created_at: "2026-08-10"
     }
   ]);
-
-  const [selectedPO, setSelectedPO] = useState(null);
 
   const stages = [
     { key: "ISSUED", label: "Issued to Vendor" },
@@ -224,6 +225,14 @@ export const PurchaseOrders = () => {
                     <button 
                       className="btn btn-secondary" 
                       style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                      onClick={() => setSharePO(po)}
+                    >
+                      <Share2 size={14} color="#818CF8" /> Share Order
+                    </button>
+
+                    <button 
+                      className="btn btn-secondary" 
+                      style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
                       onClick={() => setSelectedPO(po)}
                     >
                       <Printer size={14} /> Print / Export PDF
@@ -257,6 +266,17 @@ export const PurchaseOrders = () => {
       {/* PO Printable Invoice Modal */}
       {selectedPO && (
         <POInvoiceModal po={selectedPO} onClose={() => setSelectedPO(null)} />
+      )}
+
+      {/* Multi-Channel Share Modal */}
+      {sharePO && (
+        <ShareModal 
+          isOpen={!!sharePO} 
+          onClose={() => setSharePO(null)} 
+          title={`Purchase Order ${sharePO.po_number}`}
+          docType="PURCHASE_ORDER"
+          data={sharePO}
+        />
       )}
     </div>
   );

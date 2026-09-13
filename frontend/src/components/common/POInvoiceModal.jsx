@@ -1,9 +1,11 @@
-import React from 'react';
-import { Printer, Download, X, Sparkles, Building2, Calendar, FileText, ShieldCheck, QrCode } from 'lucide-react';
+import React, { useState } from 'react';
+import { Printer, Download, X, Sparkles, Building2, Calendar, FileText, ShieldCheck, QrCode, Share2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { ShareModal } from './ShareModal';
 
 export const POInvoiceModal = ({ po, onClose }) => {
   const toast = useToast();
+  const [showShareModal, setShowShareModal] = useState(false);
   if (!po) return null;
 
   const handlePrint = () => {
@@ -67,6 +69,9 @@ export const POInvoiceModal = ({ po, onClose }) => {
             </span>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button className="btn btn-primary" onClick={() => setShowShareModal(true)} style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
+              <Share2 size={15} /> Share Document
+            </button>
             <button className="btn btn-emerald" onClick={handlePrint} style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
               <Printer size={15} /> Print / Export PDF
             </button>
@@ -213,6 +218,18 @@ export const POInvoiceModal = ({ po, onClose }) => {
           </div>
         </div>
       </div>
+
+      {/* Multi-Channel Share Modal */}
+      <ShareModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        title={`Purchase Order ${po.po_number}`}
+        docType="PURCHASE_ORDER"
+        data={{
+          ...po,
+          sha256: sha256Fingerprint
+        }}
+      />
     </div>
   );
 };
