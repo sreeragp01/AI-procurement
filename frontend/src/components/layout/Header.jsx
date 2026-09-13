@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Search, Bell, UserCheck, Bot, Building2, CheckCircle2, AlertTriangle, ShieldAlert, Zap, LogOut } from 'lucide-react';
+import { Search, Bell, UserCheck, Bot, Building2, CheckCircle2, AlertTriangle, ShieldAlert, Zap, LogOut, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { procurementAPI } from '../../services/api';
 
-export const Header = ({ onOpenCommandPalette }) => {
+export const Header = ({ onOpenCommandPalette, onToggleMobileMenu }) => {
   const { user, switchRole, switchOrganization, logout } = useAuth();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
@@ -71,16 +71,25 @@ export const Header = ({ onOpenCommandPalette }) => {
       zIndex: 50,
       boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)'
     }}>
-      {/* Search Input triggering Command Palette */}
-      <div 
-        onClick={onOpenCommandPalette}
-        style={{ 
-          position: 'relative', 
-          width: '320px', 
-          cursor: 'pointer' 
-        }}
-        title="Open Command Palette (Ctrl + K)"
-      >
+      {/* Left Area: Mobile Menu Toggle & Search Input triggering Command Palette */}
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        <button 
+          className="mobile-menu-btn" 
+          onClick={onToggleMobileMenu}
+          title="Open Navigation Menu"
+        >
+          <Menu size={20} />
+        </button>
+
+        <div 
+          onClick={onOpenCommandPalette}
+          style={{ 
+            position: 'relative', 
+            width: '320px', 
+            cursor: 'pointer' 
+          }}
+          title="Open Command Palette (Ctrl + K)"
+        >
         <Search size={16} color="var(--text-dim)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
         <input 
           type="text" 
@@ -116,6 +125,7 @@ export const Header = ({ onOpenCommandPalette }) => {
           <span>Ctrl</span>
           <span>K</span>
         </div>
+      </div>
       </div>
 
       {/* Right Controls */}

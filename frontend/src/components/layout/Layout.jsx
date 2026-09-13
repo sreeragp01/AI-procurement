@@ -9,6 +9,7 @@ import { Sparkles, RefreshCw } from 'lucide-react';
 export const Layout = () => {
   const { user, loading } = useAuth();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   // Global Ctrl + K / Cmd + K keyboard shortcut
   useEffect(() => {
@@ -61,9 +62,15 @@ export const Layout = () => {
 
   return (
     <div className="app-container">
-      <Sidebar />
+      <Sidebar 
+        isOpen={isMobileNavOpen} 
+        onClose={() => setIsMobileNavOpen(false)} 
+      />
       <div className="main-content">
-        <Header onOpenCommandPalette={() => setIsCommandPaletteOpen(true)} />
+        <Header 
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onToggleMobileMenu={() => setIsMobileNavOpen(!isMobileNavOpen)} 
+        />
         <main className="page-body">
           <Outlet />
         </main>

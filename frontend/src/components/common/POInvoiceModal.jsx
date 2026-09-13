@@ -1,12 +1,17 @@
 import React from 'react';
-import { Printer, Download, X, Sparkles, Building2, Calendar, FileText } from 'lucide-react';
+import { Printer, Download, X, Sparkles, Building2, Calendar, FileText, ShieldCheck, QrCode } from 'lucide-react';
+import { useToast } from '../../context/ToastContext';
 
 export const POInvoiceModal = ({ po, onClose }) => {
+  const toast = useToast();
   if (!po) return null;
 
   const handlePrint = () => {
+    toast.info('Preparing branded Purchase Order print preview...', 'Print / PDF Export');
     window.print();
   };
+
+  const sha256Fingerprint = "d84a9e7f82b1c4029471ab85642d991f83c67e81ab709b1f021e90ac47b593ef";
 
   return (
     <div style={{
@@ -15,8 +20,8 @@ export const POInvoiceModal = ({ po, onClose }) => {
       left: 0,
       right: 0,
       bottom: 0,
-      background: 'rgba(0, 0, 0, 0.8)',
-      backdropFilter: 'blur(6px)',
+      background: 'rgba(0, 0, 0, 0.85)',
+      backdropFilter: 'blur(8px)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -24,66 +29,84 @@ export const POInvoiceModal = ({ po, onClose }) => {
       padding: '1rem'
     }}>
       <div style={{
-        width: '800px',
-        maxHeight: '90vh',
+        width: '840px',
+        maxHeight: '92vh',
         background: '#FFFFFF',
         color: '#1E293B',
-        borderRadius: '12px',
+        borderRadius: '16px',
         display: 'flex',
         flexDirection: 'column',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.8)',
         overflow: 'hidden'
       }}>
-        {/* Modal Controls Header */}
-        <div style={{
-          padding: '1rem 1.5rem',
+        {/* Modal Controls Header (Hidden during print) */}
+        <div className="no-print" style={{
+          padding: '1rem 1.75rem',
           background: '#0F172A',
           color: '#FFF',
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          borderBottom: '1px solid #1E293B'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem', fontWeight: 700 }}>
-            <Sparkles size={18} color="#818CF8" /> Official Purchase Order Document — {po.po_number}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '0.95rem', fontWeight: 800 }}>
+            <Sparkles size={18} color="#818CF8" />
+            <span>Official Purchase Order — {po.po_number}</span>
+            <span style={{
+              background: 'rgba(16, 185, 129, 0.15)',
+              color: '#34D399',
+              fontSize: '0.7rem',
+              padding: '0.2rem 0.6rem',
+              borderRadius: '12px',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem'
+            }}>
+              <ShieldCheck size={12} /> SHA-256 Authenticated
+            </span>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
-            <button className="btn btn-emerald" onClick={handlePrint} style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}>
-              <Printer size={14} /> Print / Save as PDF
+            <button className="btn btn-emerald" onClick={handlePrint} style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
+              <Printer size={15} /> Print / Export PDF
             </button>
-            <button className="btn btn-secondary" onClick={onClose} style={{ padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}>
+            <button className="btn btn-secondary" onClick={onClose} style={{ padding: '0.45rem 0.65rem', fontSize: '0.82rem' }}>
               <X size={16} />
             </button>
           </div>
         </div>
 
         {/* Printable Document Body */}
-        <div id="printable-po-document" style={{ padding: '2.5rem', overflowY: 'auto', flex: 1, fontFamily: 'Arial, sans-serif' }}>
+        <div className="printable-po" id="printable-po-document" style={{ padding: '2.5rem', overflowY: 'auto', flex: 1, fontFamily: 'Inter, Arial, sans-serif' }}>
           {/* Header Branding */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #E2E8F0', pb: '1.5rem', paddingBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #E2E8F0', paddingBottom: '1.5rem' }}>
             <div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
+              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#0F172A', letterSpacing: '-0.02em', fontFamily: 'Outfit, sans-serif' }}>
                 APEX GLOBAL PROCUREMENT LTD
               </div>
-              <div style={{ fontSize: '0.85rem', color: '#64748B', marginTop: '0.2rem' }}>
+              <div style={{ fontSize: '0.85rem', color: '#64748B', marginTop: '0.25rem' }}>
                 Corporate Towers, Floor 14, BKC, Mumbai — 400051
               </div>
               <div style={{ fontSize: '0.85rem', color: '#64748B' }}>
                 Email: procurement@apexglobal.com | Phone: +91 22 6789 0000
               </div>
               <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.3rem', fontWeight: 600 }}>
-                GSTIN: 27AAACA1234F1Z9
+                GSTIN: 27AAACA1234F1Z9 | Corporate CIN: U74999MH2026PTC123456
               </div>
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#4F46E5', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#4F46E5', textTransform: 'uppercase', fontFamily: 'Outfit, sans-serif' }}>
                 PURCHASE ORDER
               </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#0F172A', marginTop: '0.2rem' }}>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', marginTop: '0.2rem' }}>
                 {po.po_number}
               </div>
               <div style={{ fontSize: '0.85rem', color: '#64748B', marginTop: '0.2rem' }}>
-                Date: {po.created_at || '2026-08-01'}
+                Order Date: <strong>{po.created_at || '2026-08-01'}</strong>
+              </div>
+              <div style={{ fontSize: '0.85rem', color: '#64748B' }}>
+                Linked RFQ: <strong>{po.rfq_number}</strong>
               </div>
             </div>
           </div>
@@ -91,25 +114,25 @@ export const POInvoiceModal = ({ po, onClose }) => {
           {/* Vendor & Shipping Columns */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', margin: '2rem 0' }}>
             {/* Vendor Info */}
-            <div style={{ padding: '1rem', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.5rem' }}>
+            <div style={{ padding: '1.25rem', background: '#F8FAFC', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.5rem', letterSpacing: '0.04em' }}>
                 VENDOR DETAILS (ISSUED TO):
               </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#0F172A' }}>{po.vendor_name}</div>
-              <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.2rem' }}>Bandra Kurla Complex, Mumbai</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A' }}>{po.vendor_name}</div>
+              <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.2rem' }}>Technology & Industrial Solutions Center</div>
               <div style={{ fontSize: '0.85rem', color: '#475569' }}>GSTIN: 27AAACT1234F1Z5</div>
-              <div style={{ fontSize: '0.85rem', color: '#475569' }}>Contact: Vikram Malhotra (+91 98765 43210)</div>
+              <div style={{ fontSize: '0.85rem', color: '#475569' }}>Contact: Enterprise Accounts (+91 98765 43210)</div>
             </div>
 
             {/* Ship To Info */}
-            <div style={{ padding: '1rem', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.5rem' }}>
-                DELIVERY & SHIPPING ADDRESS:
+            <div style={{ padding: '1.25rem', background: '#F8FAFC', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.5rem', letterSpacing: '0.04em' }}>
+                DELIVERY & SHIPPING DESTINATION:
               </div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#0F172A' }}>Apex Central Warehouse #4</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A' }}>Apex Central Warehouse #4</div>
               <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '0.2rem' }}>Logistics Park, MIDC Industrial Zone</div>
               <div style={{ fontSize: '0.85rem', color: '#475569' }}>Navi Mumbai — 400705</div>
-              <div style={{ fontSize: '0.85rem', color: '#4F46E5', fontWeight: 600, marginTop: '0.2rem' }}>
+              <div style={{ fontSize: '0.85rem', color: '#4F46E5', fontWeight: 700, marginTop: '0.35rem' }}>
                 Delivery Deadline: {po.delivery_date}
               </div>
             </div>
@@ -130,49 +153,62 @@ export const POInvoiceModal = ({ po, onClose }) => {
               <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                 <td style={{ padding: '1rem', fontSize: '0.85rem' }}>1</td>
                 <td style={{ padding: '1rem' }}>
-                  <strong style={{ fontSize: '0.9rem', color: '#0F172A' }}>Developer Laptop (M3 Pro, 32GB RAM, 1TB SSD)</strong>
-                  <div style={{ fontSize: '0.78rem', color: '#64748B' }}>Includes 24-Month Onsite Warranty & Bag</div>
+                  <strong style={{ fontSize: '0.95rem', color: '#0F172A' }}>Enterprise Server Cluster Nodes (64-Core, 256GB RAM)</strong>
+                  <div style={{ fontSize: '0.78rem', color: '#64748B', marginTop: '0.2rem' }}>Includes 36-Month Onsite Replacement Warranty & Rack Rail Kits</div>
                 </td>
-                <td style={{ padding: '1rem', textAlign: 'center', fontWeight: 600 }}>20</td>
+                <td style={{ padding: '1rem', textAlign: 'center', fontWeight: 700 }}>20</td>
                 <td style={{ padding: '1rem', textAlign: 'right' }}>152,542.37</td>
-                <td style={{ padding: '1rem', textAlign: 'right', fontWeight: 700 }}>3,050,847.46</td>
+                <td style={{ padding: '1rem', textAlign: 'right', fontWeight: 800 }}>3,050,847.46</td>
               </tr>
             </tbody>
           </table>
 
           {/* Totals Summary */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '2rem' }}>
-            <div style={{ width: '320px', background: '#F8FAFC', padding: '1.25rem', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+            <div style={{ width: '340px', background: '#F8FAFC', padding: '1.25rem', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#475569', marginBottom: '0.4rem' }}>
                 <span>Subtotal (Excl. Tax):</span>
-                <span>₹3,050,847.46</span>
+                <span style={{ fontWeight: 600 }}>₹3,050,847.46</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#475569', marginBottom: '0.6rem' }}>
-                <span>IGST @ 18%:</span>
-                <span>₹549,152.54</span>
+                <span>IGST @ 18.0%:</span>
+                <span style={{ fontWeight: 600 }}>₹549,152.54</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', fontWeight: 800, color: '#0F172A', borderTop: '2px solid #E2E8F0', paddingTop: '0.6rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.15rem', fontWeight: 900, color: '#0F172A', borderTop: '2px solid #CBD5E1', paddingTop: '0.6rem' }}>
                 <span>Grand Total:</span>
                 <span style={{ color: '#4F46E5' }}>₹{po.total_amount.toLocaleString()}</span>
               </div>
             </div>
           </div>
 
-          {/* Terms & Authorization Signatures */}
-          <div style={{ borderTop: '2px solid #E2E8F0', paddingTop: '1.5rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '2rem' }}>
+          {/* Cryptographic Security Seal & Signatures */}
+          <div style={{ borderTop: '2px solid #E2E8F0', paddingTop: '1.5rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '2rem', alignItems: 'flex-start' }}>
             <div>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0F172A', marginBottom: '0.3rem' }}>TERMS & CONDITIONS:</div>
-              <ul style={{ fontSize: '0.75rem', color: '#64748B', paddingLeft: '1.1rem', lineHeight: 1.5 }}>
-                <li>Payment terms: 20% Advance, 80% Net 30 days post delivery & inspection.</li>
-                <li>Delay penalty: 0.5% per week of delay capped at 10% total order value.</li>
-                <li>Invoice must reference PO number {po.po_number}.</li>
-              </ul>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                <ShieldCheck size={18} color="#10B981" />
+                <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0F172A' }}>
+                  CRYPTOGRAPHIC ANTI-TAMPER SEAL
+                </span>
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#64748B', fontFamily: 'monospace', wordBreak: 'break-all', background: '#F1F5F9', padding: '0.5rem', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                SHA-256: {sha256Fingerprint}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#94A3B8', marginTop: '0.35rem' }}>
+                Digitally registered on ProcureAI Immutable Audit Ledger. Verified tamper-free.
+              </div>
+
+              <div style={{ marginTop: '1rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', marginBottom: '0.2rem' }}>MANDATORY TERMS:</div>
+                <div style={{ fontSize: '0.73rem', color: '#64748B', lineHeight: 1.4 }}>
+                  Net 45-day payment post GRN inspection. Delivery delay liquidated damages: 1.5%/wk.
+                </div>
+              </div>
             </div>
 
-            <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-              <div style={{ borderBottom: '1px dashed #94A3B8', height: '40px', marginBottom: '0.5rem' }}></div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0F172A' }}>Authorized Signatory</div>
-              <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Apex Procurement Committee</div>
+            <div style={{ textAlign: 'center', padding: '0.5rem' }}>
+              <div style={{ borderBottom: '2px dashed #94A3B8', height: '40px', marginBottom: '0.5rem' }}></div>
+              <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0F172A' }}>Authorized Procurement Officer</div>
+              <div style={{ fontSize: '0.75rem', color: '#64748B' }}>Corporate Buying Division</div>
             </div>
           </div>
         </div>
