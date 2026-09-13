@@ -393,6 +393,29 @@ export const LoginPage = () => {
               </button>
             </span>
           )}
+
+          <div style={{ marginTop: '1.25rem' }}>
+            <button
+              type="button"
+              onClick={() => navigate('/landing')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#64748B',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                transition: 'color 0.2s'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.color = '#94A3B8'}
+              onMouseLeave={(e) => e.currentTarget.style.color = '#64748B'}
+            >
+              <span>← Back to Landing Page & Platform Overview</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
