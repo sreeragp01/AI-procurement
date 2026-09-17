@@ -28,6 +28,10 @@ class FinancialHardStopTestCase(TestCase):
             role=User.Role.PROCUREMENT_MANAGER,
             password="password"
         )
+        from apps.accounts.models import OrganizationMembership
+        OrganizationMembership.objects.create(user=self.finance_user, organization=self.org, role=self.finance_user.role, is_default=True)
+        OrganizationMembership.objects.create(user=self.manager_user, organization=self.org, role=self.manager_user.role, is_default=True)
+
 
         self.pr = PurchaseRequest.objects.create(
             organization=self.org,

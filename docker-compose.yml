@@ -10,9 +10,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DEBUG=False
-      - SECRET_KEY=django-insecure-ai-procurement-prod-key-2026
-      - ALLOWED_HOSTS=*
+      - DEBUG=${DEBUG:-False}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-backend,localhost,127.0.0.1}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
     volumes:
       - backend_data:/app/db.sqlite3

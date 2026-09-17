@@ -2,15 +2,16 @@ from datetime import date, timedelta
 from apps.contracts.models import Contract
 from apps.procurement.models import Notification
 
-def get_expiring_contracts(days_ahead: int = 30) -> list:
+def get_expiring_contracts(org=None, days_ahead: int = 30) -> list:
     """
-    Finds active contracts expiring within N days.
+    Finds active contracts expiring within N days for the tenant organization.
     Generates contract renewal intelligence & vendor recommendations.
     """
     today = date.today()
     target_date = today + timedelta(days=days_ahead)
 
-    contracts = Contract.objects.filter(
+    contracts_qs = Contract.objects.filter(organization=org) if org else Contract.objects.all()
+    contracts = contracts_qs.filter(
         status='ACTIVE',
         end_date__lte=target_date,
         end_date__gte=today

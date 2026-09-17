@@ -7,10 +7,14 @@ from .serializers import QuotationSerializer, QuotationItemSerializer
 from .services import parse_quotation_pdf_ai
 from apps.core.viewsets import TenantScopedViewSetMixin
 
+from apps.core.permissions import IsProcurementUser
+from apps.procurement.models import RFQ
+
 class QuotationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Quotation.objects.all().order_by('-created_at')
     serializer_class = QuotationSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+    permission_classes = [IsProcurementUser]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -20,7 +24,7 @@ class QuotationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
         return queryset
 
 class QuotationUploadView(APIView):
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsProcurementUser]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -31,12 +35,11 @@ class QuotationUploadView(APIView):
         if not rfq_id or not vendor_id:
             return Response({'error': 'rfq and vendor IDs are required'}, status=status.HTTP_400_BAD_REQUEST)
 
-        org = getattr(request, 'organization', None)
-        if not org and request.user and request.user.is_authenticated:
-            org = getattr(request.user, 'active_organization', None)
+        org = getattr(request, 'organization', None) or getattr(request.user, 'active_organization', None)
+        if not org:
+            return Response({'error': 'Active organization tenant context required.'}, status=status.HTTP_403_FORBIDDEN)
 
-        from apps.procurement.models import RFQ
-        if org and not RFQ.objects.filter(id=rfq_id, organization=org).exists():
+        if not RFQ.objects.filter(id=rfq_id, organization=org).exists():
             return Response({'error': 'Access denied: RFQ not found in your organization.'}, status=status.HTTP_403_FORBIDDEN)
 
         quotation, created = Quotation.objects.get_or_create(

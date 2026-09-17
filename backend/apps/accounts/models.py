@@ -32,8 +32,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     first_name = models.CharField(max_length=100, blank=True)
     last_name = models.CharField(max_length=100, blank=True)
     role = models.CharField(max_length=30, choices=Role.choices, default=Role.PROCUREMENT_MANAGER)
-    organization_name = models.CharField(max_length=255, default='Apex Global Procurement')
-    department_name = models.CharField(max_length=100, default='IT & Engineering')
+    organization_name = models.CharField(max_length=255, blank=True, default='')
+    department_name = models.CharField(max_length=100, blank=True, default='')
     approval_limit = models.DecimalField(max_digits=12, decimal_places=2, default=500000.00, help_text="Maximum budget approval limit in INR")
     phone = models.CharField(max_length=30, blank=True)
     
@@ -61,10 +61,11 @@ class User(AbstractBaseUser, PermissionsMixin):
             return membership.organization
         
         from apps.procurement.models import Organization
-        org = Organization.objects.filter(name=self.organization_name).first()
-        if not org and self.organization_name:
-            org = Organization.objects.first()
-        return org
+        if self.organization_name:
+            org = Organization.objects.filter(name=self.organization_name).first()
+            if org:
+                return org
+        return None
 
     def __str__(self):
         return f"{self.email} ({self.get_role_display()})"

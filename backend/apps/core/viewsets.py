@@ -1,4 +1,5 @@
-from rest_framework import permissions
+from django.db.models import Q
+from apps.core.permissions import IsProcurementUser
 from apps.accounts.permissions import IsTenantMember
 from apps.core.exceptions import CrossTenantAccessError
 
@@ -9,7 +10,7 @@ class TenantScopedViewSetMixin:
     - perform_create(): Binds request.organization and request.user, blocking spoofing.
     - get_object(): Guaranteed 404 / 403 on resources belonging to other tenants.
     """
-    permission_classes = [permissions.IsAuthenticated, IsTenantMember]
+    permission_classes = [IsProcurementUser, IsTenantMember]
 
     def get_tenant(self):
         org = getattr(self.request, 'organization', None)
@@ -24,7 +25,9 @@ class TenantScopedViewSetMixin:
             return qs.none()
 
         model = qs.model
-        if hasattr(model, 'organization'):
+        if model.__name__ == 'Vendor':
+            return qs.filter(Q(organization=org) | Q(organization__isnull=True))
+        elif hasattr(model, 'organization'):
             return qs.filter(organization=org)
         elif hasattr(model, 'purchase_request'):
             return qs.filter(purchase_request__organization=org)

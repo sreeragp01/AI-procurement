@@ -3,23 +3,25 @@ from apps.vendors.models import Vendor
 from apps.procurement.models import PurchaseRequest, RFQ, PurchaseOrder
 from apps.contracts.models import Contract
 
-def calculate_procurement_health_score(org_id=None) -> dict:
+def calculate_procurement_health_score(org=None) -> dict:
     """
     Executive Procurement Health Scorecard (0 - 100).
     Aggregates supplier risk, contract compliance, budget control, approval speed, and policy audit signals.
     """
-    vendors = Vendor.objects.filter(status=Vendor.Status.ACTIVE)
+    from django.db.models import Q
+    vendor_filter = Q(organization=org) | Q(organization__isnull=True) if org else Q()
+    vendors = Vendor.objects.filter(vendor_filter, status=Vendor.Status.ACTIVE)
     total_vendors = vendors.count() or 1
     high_risk_count = vendors.filter(risk_level=Vendor.RiskLevel.HIGH).count()
     supplier_risk_score = max(0, 100 - (high_risk_count / total_vendors) * 100)
     
     # Contract Compliance Signal
-    contracts = Contract.objects.all()
+    contracts = Contract.objects.filter(organization=org) if org else Contract.objects.all()
     expiring_soon = contracts.filter(status='ACTIVE').count()
     compliance_score = 85.0 if expiring_soon > 0 else 100.0
 
     # Budget Control Signal
-    prs = PurchaseRequest.objects.all()
+    prs = PurchaseRequest.objects.filter(organization=org) if org else PurchaseRequest.objects.all()
     over_budget_prs = prs.filter(total_budget__gte=5000000).count()
     budget_score = max(70, 98 - (over_budget_prs * 3))
 

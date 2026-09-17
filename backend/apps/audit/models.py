@@ -37,3 +37,14 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"[{self.event_type}] by {self.actor_type} ({self.actor_user.email if self.actor_user else 'None'}) @ {self.timestamp}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding and self.pk:
+            from django.core.exceptions import PermissionDenied
+            raise PermissionDenied("AuditEvent records are immutable and cannot be updated once written.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("AuditEvent records are append-only and cannot be deleted.")
+

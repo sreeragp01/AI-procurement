@@ -198,9 +198,19 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=8)
     first_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     last_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
-    company_name = serializers.CharField(max_length=255, required=False, default='Startup Corp')
-    role = serializers.ChoiceField(choices=User.Role.choices, default=User.Role.ADMIN)
+    company_name = serializers.CharField(max_length=255, required=True)
     phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default='')
+
+    def validate_company_name(self, value):
+        normalized = value.strip()
+        if not normalized:
+            raise serializers.ValidationError("Company name is required.")
+        if Organization.objects.filter(name__iexact=normalized).exists():
+            raise serializers.ValidationError(
+                "An organization with this company name already exists. "
+                "Please ask your organization administrator to invite you to join their team."
+            )
+        return normalized
 
     def validate_email(self, value):
         normalized = value.strip().lower()
@@ -218,18 +228,17 @@ class RegisterSerializer(serializers.Serializer):
         return value
 
     def create(self, validated_data):
-        company_name = validated_data.get('company_name', '').strip() or 'Startup Corp'
-        role = validated_data.get('role', User.Role.ADMIN)
+        company_name = validated_data['company_name']
+        # Founding tenant registrant is granted ADMIN role strictly for their new tenant
+        role = User.Role.ADMIN
 
         # 1. Provision new Organization with 14-Day Free Trial
-        org, created = Organization.objects.get_or_create(
+        org = Organization.objects.create(
             name=company_name,
-            defaults={
-                'plan_tier': Organization.PlanTier.TRIAL,
-                'trial_ends_at': timezone.now() + timedelta(days=14),
-                'max_monthly_spend': 5000000.00,
-                'is_plan_active': True
-            }
+            plan_tier=Organization.PlanTier.TRIAL,
+            trial_ends_at=timezone.now() + timedelta(days=14),
+            max_monthly_spend=5000000.00,
+            is_plan_active=True
         )
 
         # 2. Provision default Department for the tenant

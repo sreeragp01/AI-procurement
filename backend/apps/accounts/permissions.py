@@ -44,3 +44,23 @@ class IsProcurementManager(permissions.BasePermission):
 class IsFinanceUser(permissions.BasePermission):
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.role in ['ADMIN', 'FINANCE'])
+
+class IsProcurementUser(permissions.BasePermission):
+    """
+    Ensures user is authenticated and belongs to an active tenant organization.
+    """
+    def has_permission(self, request, view):
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated):
+            return False
+        org = getattr(request, 'organization', None) or getattr(user, 'active_organization', None)
+        return bool(org)
+
+class IsOrganizationAdmin(permissions.BasePermission):
+    def has_permission(self, request, view):
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated):
+            return False
+        org = getattr(request, 'organization', None) or getattr(user, 'active_organization', None)
+        return bool(org and (user.role == 'ADMIN' or getattr(user, 'is_staff', False) or getattr(user, 'is_superuser', False)))
+

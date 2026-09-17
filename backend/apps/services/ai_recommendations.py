@@ -37,15 +37,17 @@ def recommend_top_vendors_for_pr(purchase_request: PurchaseRequest, limit: int =
 
     return recommendations
 
-def forecast_upcoming_category_spend(days_ahead: int = 30) -> dict:
+def forecast_upcoming_category_spend(org=None, days_ahead: int = 30) -> dict:
     """
     Spend Forecasting Engine.
-    Predicts next month's procurement spend by analyzing current pending PRs, RFQs, and historical trends.
+    Predicts next month's procurement spend by analyzing current pending PRs, RFQs, and historical trends for the tenant.
     """
-    pending_prs = PurchaseRequest.objects.exclude(status__in=[PurchaseRequest.Status.REJECTED, PurchaseRequest.Status.RFQ_CREATED])
+    pr_qs = PurchaseRequest.objects.filter(organization=org) if org else PurchaseRequest.objects.all()
+    pending_prs = pr_qs.exclude(status__in=[PurchaseRequest.Status.REJECTED, PurchaseRequest.Status.RFQ_CREATED])
     pending_pr_spend = sum([float(pr.total_budget) for pr in pending_prs]) or 0.0
 
-    open_rfqs = RFQ.objects.filter(status=RFQ.Status.PUBLISHED)
+    rfq_qs = RFQ.objects.filter(organization=org) if org else RFQ.objects.all()
+    open_rfqs = rfq_qs.filter(status=RFQ.Status.PUBLISHED)
     pending_rfq_spend = sum([float(rfq.purchase_request.total_budget) for rfq in open_rfqs]) or 0.0
 
     # Historical average spend multiplier (+18% growth baseline)

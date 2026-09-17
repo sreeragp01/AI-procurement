@@ -11,14 +11,23 @@ from apps.ai_engine.proposals.services import AIProposalService
 from apps.core.exceptions import FinancialHardStopException
 from apps.core.context import get_current_tenant
 
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+
 def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
     """
     Autonomous AI Procurement Agent conforming to PAAL Governance.
     Evaluates action levels, enforces financial hard-stops, and stages
     Level 4 commitment actions into persistent AIActionProposals requiring human confirmation.
     """
+    if not user or not getattr(user, 'is_authenticated', False):
+        raise PermissionDenied("Authentication is required for AI agent operations.")
+
+    org = (user.active_organization if hasattr(user, 'active_organization') else None) or get_current_tenant()
+    if not org:
+        raise PermissionDenied("Active organization tenant context is required for AI agent operations.")
+
     prompt_lower = prompt.lower()
-    org = (user.active_organization if user and hasattr(user, 'active_organization') else None) or get_current_tenant() or Organization.objects.first()
 
     # 1. FINANCIAL HARD-STOP CHECK (Level 5)
     financial_keywords = ['pay invoice', 'make payment', 'disburse', 'transfer funds', 'execute payment', 'settle invoice', 'pay vendor']
@@ -56,14 +65,22 @@ def parse_and_execute_agent_action(prompt: str, user=None) -> dict:
             budget = Decimal('4000000.00')
 
         category = Category.objects.filter(name__icontains="IT").first() or Category.objects.first()
-        dept = (user.department if user and hasattr(user, 'department') and user.department else None) or Department.objects.first()
+        
+        # Strictly resolve department within tenant organization
+        dept = None
+        if hasattr(user, 'department') and user.department and getattr(user.department, 'organization_id', None) == org.id:
+            dept = user.department
+        else:
+            dept = Department.objects.filter(organization=org).first()
+            if not dept:
+                dept = Department.objects.create(organization=org, name="General Procurement", annual_budget=10000000.00)
 
         title = prompt.strip()
         if len(title) > 200:
             title = f"AI Generated Request: {qty} Units Procurement"
 
-        # Mock requisition for matching suppliers
-        matched_vendors = Vendor.objects.filter(status='ACTIVE')[:3]
+        # Strictly scope vendor recommendations to tenant context
+        matched_vendors = Vendor.objects.filter(Q(organization=org) | Q(organization__isnull=True), status='ACTIVE')[:3]
         recommended_vendors = [
             {"vendor_id": str(v.id), "company_name": v.company_name, "score": float(v.rating)}
             for v in matched_vendors

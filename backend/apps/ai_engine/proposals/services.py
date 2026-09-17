@@ -123,7 +123,9 @@ class AIProposalService:
                 category_name = payload.get('category_name', 'IT Hardware')
                 
                 category = Category.objects.filter(name__icontains=category_name).first() or Category.objects.first()
-                dept = getattr(user, 'department', None) or proposal.organization.departments.first()
+                dept = getattr(user, 'department', None)
+                if not dept or getattr(dept, 'organization_id', None) != proposal.organization_id:
+                    dept = proposal.organization.departments.first()
 
                 pr = PurchaseRequest.objects.create(
                     organization=proposal.organization,

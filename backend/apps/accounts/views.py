@@ -117,22 +117,27 @@ class LogoutView(APIView):
         except Exception:
             return Response({'message': 'Session cleared.'}, status=status.HTTP_200_OK)
 
+from apps.core.permissions import IsProcurementUser
+
 class UserListView(generics.ListCreateAPIView):
     """
-    Tenant-scoped user listing and colleague invitation for team management.
+    Tenant-scoped user directory and admin-governed colleague invitation.
     """
     serializer_class = UserSerializer
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (IsProcurementUser,)
 
     def get_queryset(self):
-        org = getattr(self.request, 'organization', None)
-        if not org and hasattr(self.request.user, 'active_organization'):
-            org = self.request.user.active_organization
-        if org:
-            return User.objects.filter(memberships__organization=org, memberships__is_active=True).distinct()
-        return User.objects.filter(id=self.request.user.id)
+        org = getattr(self.request, 'organization', None) or getattr(self.request.user, 'active_organization', None)
+        if not org:
+            return User.objects.none()
+        return User.objects.filter(memberships__organization=org, memberships__is_active=True).distinct()
 
     def create(self, request, *args, **kwargs):
+        if request.user.role != User.Role.ADMIN and not (request.user.is_staff or request.user.is_superuser):
+            return Response(
+                {'detail': 'Only organization administrators can invite new members to the tenant.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
         serializer = UserInviteSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
             user = serializer.save()
@@ -147,3 +152,4 @@ class UserListView(generics.ListCreateAPIView):
             )
             return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+

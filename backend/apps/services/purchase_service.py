@@ -2,13 +2,14 @@ from datetime import timedelta
 from django.utils import timezone
 from apps.procurement.models import PurchaseRequest
 
-def detect_duplicate_purchase_requests(title: str, category_id, threshold_days: int = 30) -> list:
+def detect_duplicate_purchase_requests(title: str, category_id=None, threshold_days: int = 30, org=None) -> list:
     """
     Detects if a similar Purchase Request was created within the last N days.
-    Prevents duplicate item orders across departments.
+    Prevents duplicate item orders across departments within the tenant organization.
     """
     cutoff = timezone.now() - timedelta(days=threshold_days)
-    recent_prs = PurchaseRequest.objects.filter(
+    pr_qs = PurchaseRequest.objects.filter(organization=org) if org else PurchaseRequest.objects.all()
+    recent_prs = pr_qs.filter(
         created_at__gte=cutoff
     ).exclude(status=PurchaseRequest.Status.REJECTED)
 

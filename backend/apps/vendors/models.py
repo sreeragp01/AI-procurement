@@ -26,6 +26,7 @@ class Vendor(models.Model):
         HIGH = 'HIGH', 'High Risk'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey('procurement.Organization', on_delete=models.CASCADE, null=True, blank=True, related_name='vendors')
     organization_name = models.CharField(max_length=255, default='Apex Global Procurement')
     company_name = models.CharField(max_length=255)
     contact_person = models.CharField(max_length=100)

@@ -7,19 +7,22 @@ from .serializers import ContractSerializer
 from .services import audit_contract_pdf_ai
 from apps.core.viewsets import TenantScopedViewSetMixin
 
+from apps.core.permissions import IsProcurementUser
+
 class ContractViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Contract.objects.all().order_by('-created_at')
     serializer_class = ContractSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+    permission_classes = [IsProcurementUser]
 
 class ContractAuditUploadView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsProcurementUser]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
-        org = getattr(request, 'organization', None)
-        if not org and hasattr(request.user, 'active_organization'):
-            org = request.user.active_organization
+        org = getattr(request, 'organization', None) or getattr(request.user, 'active_organization', None)
+        if not org:
+            return Response({'error': 'Active organization tenant context required.'}, status=status.HTTP_403_FORBIDDEN)
 
         title = request.data.get('title', 'Master SLA & Hardware Contract')
         vendor_id = request.data.get('vendor')

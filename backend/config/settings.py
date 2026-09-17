@@ -10,11 +10,23 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-ai-procurement-copilot-dev-secret-key-2026')
+from django.core.exceptions import ImproperlyConfigured
 
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+DEV_SECRET_KEY = 'django-insecure-ai-procurement-copilot-dev-secret-key-2026'
+DEBUG = os.environ.get('DEBUG', 'True').strip().lower() in ('true', '1', 'yes')
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
+SECRET_KEY = os.environ.get('SECRET_KEY', DEV_SECRET_KEY if DEBUG else None)
+
+if not DEBUG:
+    if not SECRET_KEY or SECRET_KEY == DEV_SECRET_KEY:
+        raise ImproperlyConfigured("In production (DEBUG=False), SECRET_KEY environment variable is required and cannot be the development key.")
+
+raw_hosts = os.environ.get('ALLOWED_HOSTS', '*' if DEBUG else 'localhost,127.0.0.1')
+ALLOWED_HOSTS = [h.strip() for h in raw_hosts.split(',') if h.strip()]
+
+if not DEBUG and '*' in ALLOWED_HOSTS:
+    raise ImproperlyConfigured("In production (DEBUG=False), ALLOWED_HOSTS cannot contain wildcard '*'.")
+
 
 # Application definition
 INSTALLED_APPS = [
@@ -128,7 +140,13 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
-CORS_ALLOW_ALL_ORIGINS = True
+if DEBUG:
+    CORS_ALLOW_ALL_ORIGINS = True
+else:
+    CORS_ALLOW_ALL_ORIGINS = False
+    raw_cors = os.environ.get('CORS_ALLOWED_ORIGINS', 'https://app.apexprocure.com,http://localhost:3000,http://127.0.0.1:3000')
+    CORS_ALLOWED_ORIGINS = [orig.strip() for orig in raw_cors.split(',') if orig.strip()]
+
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'

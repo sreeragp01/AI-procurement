@@ -8,20 +8,21 @@ from apps.vendors.models import Vendor
 from apps.procurement.models import PurchaseRequest, RFQ, PurchaseOrder, Payment, Organization
 from apps.contracts.models import Contract
 
+from apps.core.permissions import IsProcurementUser
+from django.db.models import Q
+
 class DashboardMetricsView(APIView):
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsProcurementUser]
 
     def get(self, request):
-        org = getattr(request, 'organization', None)
-        if not org and request.user and request.user.is_authenticated:
-            org = getattr(request.user, 'active_organization', None)
+        org = getattr(request, 'organization', None) or getattr(request.user, 'active_organization', None)
         if not org:
-            org = Organization.objects.first()
+            return Response({'error': 'Active organization tenant context required.'}, status=status.HTTP_403_FORBIDDEN)
 
-        pr_qs = PurchaseRequest.objects.filter(organization=org) if org else PurchaseRequest.objects.all()
-        rfq_qs = RFQ.objects.filter(organization=org) if org else RFQ.objects.all()
-        po_qs = PurchaseOrder.objects.filter(organization=org) if org else PurchaseOrder.objects.all()
-        vendor_qs = Vendor.objects.all()
+        pr_qs = PurchaseRequest.objects.filter(organization=org)
+        rfq_qs = RFQ.objects.filter(organization=org)
+        po_qs = PurchaseOrder.objects.filter(organization=org)
+        vendor_qs = Vendor.objects.filter(Q(organization=org) | Q(organization__isnull=True))
 
         active_vendors_count = vendor_qs.filter(status='ACTIVE').count() or vendor_qs.count()
         pending_prs_count = pr_qs.filter(status__in=['PENDING_APPROVAL', 'DRAFT']).count()
@@ -111,10 +112,13 @@ class DashboardMetricsView(APIView):
         }, status=status.HTTP_200_OK)
 
 class ProcurementHealthScoreView(APIView):
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsProcurementUser]
 
     def get(self, request):
+        org = getattr(request, 'organization', None) or getattr(request.user, 'active_organization', None)
+        if not org:
+            return Response({'error': 'Active organization tenant context required.'}, status=status.HTTP_403_FORBIDDEN)
         from apps.services.health_score import calculate_procurement_health_score
-        data = calculate_procurement_health_score()
+        data = calculate_procurement_health_score(org=org)
         return Response(data, status=status.HTTP_200_OK)
 
