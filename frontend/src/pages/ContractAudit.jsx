@@ -1,13 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Dropzone } from '../components/common/Dropzone';
 import { ShieldAlert, AlertTriangle, FileCheck, CheckCircle, Upload, ShieldCheck, FileText, ArrowRight, Plus, Share2 } from 'lucide-react';
 import { ShareModal } from '../components/common/ShareModal';
+import { contractsAPI, vendorsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export const ContractAudit = () => {
+  const toast = useToast();
   const [showShareModal, setShowShareModal] = useState(false);
+  const [contracts, setContracts] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [selectedVendorId, setSelectedVendorId] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [auditResult, setAuditResult] = useState({
-    contract_title: "Annual Hardware Maintenance & SLA Contract (CNT-2026-0001)",
-    vendor_name: "Global Steel & Infra",
+    contract_title: "Annual Hardware Maintenance & SLA Contract",
+    vendor_name: "Selected Vendor",
     overall_risk_score: 68,
     risk_level: "MODERATE_RISK",
     missing_clauses: [
@@ -25,25 +32,63 @@ export const ContractAudit = () => {
   const [showModal, setShowModal] = useState(false);
   const [contractTitle, setContractTitle] = useState("Master Equipment Supply & SLA Agreement");
 
-  const handleContractUpload = (file) => {
-    // Dynamically run contract PDF clause audit
-    setAuditResult({
-      contract_title: `${contractTitle} (${file.name})`,
-      vendor_name: "Apex Industrial Supplies",
-      overall_risk_score: 84,
-      risk_level: "LOW_RISK",
-      missing_clauses: [
-        { clause: "Force Majeure Notice Window", severity: "LOW", risk: "Notice window is 3 business days instead of standard 7 days." }
-      ],
-      recommended_amendments: [
-        "Include explicit notice period for force majeure events (7 days).",
-        "Confirm warranty response SLA is 24 hours onsite."
-      ]
-    });
+  useEffect(() => {
+    const loadContractsAndVendors = async () => {
+      try {
+        const [cRes, vRes] = await Promise.all([
+          contractsAPI.getContracts().catch(() => ({ data: [] })),
+          vendorsAPI.getVendors().catch(() => ({ data: [] }))
+        ]);
+        const cList = Array.isArray(cRes?.data) ? cRes.data : (cRes?.data?.results || []);
+        const vList = Array.isArray(vRes?.data) ? vRes.data : (vRes?.data?.results || []);
+        setContracts(cList);
+        setVendors(vList);
+        if (vList.length > 0) setSelectedVendorId(vList[0].id);
 
-    setTimeout(() => {
+        if (cList.length > 0 && cList[0].ai_analysis && Object.keys(cList[0].ai_analysis).length > 0) {
+          const latest = cList[0];
+          setAuditResult({
+            contract_title: `${latest.title} (${latest.contract_number})`,
+            vendor_name: latest.vendor_details?.company_name || 'Vendor',
+            ...latest.ai_analysis
+          });
+        }
+      } catch (err) {
+        console.error('Error loading contracts:', err);
+      }
+    };
+    loadContractsAndVendors();
+  }, []);
+
+  const handleContractUpload = async (file) => {
+    const vendorId = selectedVendorId || vendors[0]?.id;
+    if (!vendorId) {
+      toast?.error?.('Please add a vendor first before uploading a contract.', 'Vendor Required');
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('title', contractTitle);
+      formData.append('vendor', vendorId);
+      formData.append('document', file);
+      const res = await contractsAPI.uploadContractPDF(formData);
+      const contract = res?.data?.contract;
+      const aiAnalysis = res?.data?.audit_results?.ai_analysis;
+      if (aiAnalysis) {
+        setAuditResult({
+          contract_title: `${contract?.title || contractTitle} (${contract?.contract_number || file.name})`,
+          vendor_name: contract?.vendor_details?.company_name || vendors.find((v) => v.id === vendorId)?.company_name || 'Vendor',
+          ...aiAnalysis
+        });
+      }
+      toast?.success?.('Contract uploaded and audited by AI', 'Audit Complete');
       setShowModal(false);
-    }, 1500);
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || 'Contract audit failed', 'Upload Error');
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -226,9 +271,22 @@ export const ContractAudit = () => {
               />
             </div>
 
+            <div className="form-group">
+              <label className="form-label">Supplier / Vendor</label>
+              <select
+                value={selectedVendorId}
+                onChange={(e) => setSelectedVendorId(e.target.value)}
+                className="form-select"
+              >
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>{v.company_name}</option>
+                ))}
+              </select>
+            </div>
+
             <Dropzone 
               onFileUpload={handleContractUpload} 
-              label="Drop Contract PDF (or click to browse)" 
+              label={uploading ? "Auditing Contract PDF..." : "Drop Contract PDF (or click to browse)"} 
               accept=".pdf"
             />
 

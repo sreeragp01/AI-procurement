@@ -103,7 +103,7 @@ class GoodsReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = GoodsReceipt
         fields = '__all__'
-        read_only_fields = ('id', 'grn_number', 'created_at')
+        read_only_fields = ('id', 'grn_number', 'received_by', 'created_at')
 
 class InvoiceSerializer(serializers.ModelSerializer):
     po_number = serializers.ReadOnlyField(source='purchase_order.po_number')

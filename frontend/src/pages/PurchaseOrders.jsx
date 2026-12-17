@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShoppingBag, Truck, CheckCircle, Clock, PackageCheck, AlertCircle, 
   ArrowRight, Printer, Check, Search, Filter, ShieldCheck, Download, Share2 
@@ -6,6 +6,7 @@ import {
 import { POInvoiceModal } from '../components/common/POInvoiceModal';
 import { ShareModal } from '../components/common/ShareModal';
 import { useToast } from '../context/ToastContext';
+import { procurementAPI } from '../services/api';
 
 export const PurchaseOrders = () => {
   const toast = useToast();
@@ -13,39 +14,28 @@ export const PurchaseOrders = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedPO, setSelectedPO] = useState(null);
   const [sharePO, setSharePO] = useState(null);
+  const [orders, setOrders] = useState([]);
 
-  const [orders, setOrders] = useState([
-    {
-      id: "po1",
-      po_number: "PO-2026-0001",
-      rfq_number: "RFQ-2026-0001",
-      vendor_name: "TechCorp Hardware Ltd",
-      total_amount: 3600000.00,
-      delivery_date: "2026-08-20",
-      status: "ISSUED", // ISSUED, ACKNOWLEDGED, IN_TRANSIT, DELIVERED, COMPLETED
-      created_at: "2026-08-01"
-    },
-    {
-      id: "po2",
-      po_number: "PO-2026-0002",
-      rfq_number: "RFQ-2026-0002",
-      vendor_name: "Global Steel & Infra",
-      total_amount: 850000.00,
-      delivery_date: "2026-08-15",
-      status: "IN_TRANSIT",
-      created_at: "2026-07-28"
-    },
-    {
-      id: "po3",
-      po_number: "PO-2026-0003",
-      rfq_number: "RFQ-2026-0003",
-      vendor_name: "Nexus Digital Solutions",
-      total_amount: 1450000.00,
-      delivery_date: "2026-09-02",
-      status: "ACKNOWLEDGED",
-      created_at: "2026-08-10"
+  const loadOrders = async () => {
+    try {
+      const res = await procurementAPI.getPurchaseOrders();
+      const raw = Array.isArray(res?.data) ? res.data : (res?.data?.results || []);
+      const mapped = raw.map((po) => ({
+        ...po,
+        rfq_number: po.rfq_details?.rfq_number || po.rfq_number || 'RFQ',
+        vendor_name: po.vendor_details?.company_name || po.vendor_name || 'Verified Vendor',
+        total_amount: parseFloat(po.total_amount || 0),
+        delivery_date: po.delivery_date || 'Scheduled'
+      }));
+      setOrders(mapped);
+    } catch (err) {
+      console.error('Error loading Purchase Orders:', err);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    loadOrders();
+  }, []);
 
   const stages = [
     { key: "ISSUED", label: "Issued to Vendor" },
@@ -55,17 +45,14 @@ export const PurchaseOrders = () => {
     { key: "COMPLETED", label: "Completed & Paid" },
   ];
 
-  const advancePOStatus = (orderId) => {
-    const statusOrder = ["ISSUED", "ACKNOWLEDGED", "IN_TRANSIT", "DELIVERED", "COMPLETED"];
-    setOrders(orders.map(o => {
-      if (o.id === orderId) {
-        const currIdx = statusOrder.indexOf(o.status);
-        const nextStatus = currIdx < statusOrder.length - 1 ? statusOrder[currIdx + 1] : o.status;
-        toast.success(`Order ${o.po_number} advanced to ${nextStatus}`, 'Status Updated');
-        return { ...o, status: nextStatus };
-      }
-      return o;
-    }));
+  const advancePOStatus = async (orderId) => {
+    try {
+      const res = await procurementAPI.advancePOStatus(orderId);
+      toast.success(res?.data?.message || 'Order stage updated', 'Status Updated');
+      await loadOrders();
+    } catch (err) {
+      toast.error(err?.data?.error || err?.message || 'Failed to advance PO status', 'Error');
+    }
   };
 
   const filteredOrders = orders.filter((o) => {

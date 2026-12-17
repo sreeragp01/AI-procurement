@@ -1,47 +1,52 @@
-import React, { useState } from 'react';
-import { FileCheck2, Scale, Clock, Users, ArrowRight, Sparkles, Share2, Send, PlusCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { FileCheck2, Scale, Clock, Users, ArrowRight, Sparkles, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ShareModal } from '../components/common/ShareModal';
+import { procurementAPI, quotationsAPI } from '../services/api';
 
 export const RFQs = () => {
   const navigate = useNavigate();
   const [shareRfq, setShareRfq] = useState(null);
+  const [rfqs, setRfqs] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const rfqs = [
-    {
-      id: "rfq1",
-      rfq_number: "RFQ-2026-0001",
-      pr_number: "PR-2026-0001",
-      title: "Procurement of 20 Developer Laptops (M3 / 32GB RAM)",
-      invited_count: 2,
-      deadline: "2026-08-10 18:00",
-      status: "EVALUATED",
-      quotes_count: 2,
-      best_price: "₹3,600,000"
-    },
-    {
-      id: "rfq2",
-      rfq_number: "RFQ-2026-0002",
-      pr_number: "PR-2026-0002",
-      title: "Industrial Grade Fasteners & Steel Cables",
-      invited_count: 3,
-      deadline: "2026-08-12 18:00",
-      status: "PUBLISHED",
-      quotes_count: 1,
-      best_price: "Pending Submissions"
-    },
-    {
-      id: "rfq3",
-      rfq_number: "RFQ-2026-0003",
-      pr_number: "PR-2026-0003",
-      title: "Data Center Cooling Chiller & HVAC System",
-      invited_count: 4,
-      deadline: "2026-08-28 17:00",
-      status: "PUBLISHED",
-      quotes_count: 3,
-      best_price: "₹1,850,000"
-    }
-  ];
+  useEffect(() => {
+    const loadRFQs = async () => {
+      try {
+        setLoading(true);
+        const [rfqRes, quoteRes] = await Promise.all([
+          procurementAPI.getRFQs(),
+          quotationsAPI.getQuotations().catch(() => ({ data: [] }))
+        ]);
+        const rawRfqs = Array.isArray(rfqRes?.data) ? rfqRes.data : (rfqRes?.data?.results || []);
+        const rawQuotes = Array.isArray(quoteRes?.data) ? quoteRes.data : (quoteRes?.data?.results || []);
+
+        const formatted = rawRfqs.map((r) => {
+          const rfqQuotes = rawQuotes.filter((q) => String(q.rfq) === String(r.id));
+          const minPrice = rfqQuotes.length > 0
+            ? Math.min(...rfqQuotes.map((q) => parseFloat(q.total_price || 0)).filter((p) => p > 0))
+            : null;
+          return {
+            id: r.id,
+            rfq_number: r.rfq_number,
+            pr_number: r.purchase_request_details?.request_number || 'PR',
+            title: r.purchase_request_details?.title || r.terms_and_conditions || 'Procurement Tender',
+            invited_count: (r.invitations || []).length || (r.invited_vendors || []).length || 0,
+            deadline: r.submission_deadline ? new Date(r.submission_deadline).toLocaleString() : 'Open',
+            status: r.status,
+            quotes_count: rfqQuotes.length,
+            best_price: minPrice ? `₹${minPrice.toLocaleString('en-IN')}` : 'Pending Submissions'
+          };
+        });
+        setRfqs(formatted);
+      } catch (err) {
+        console.error('Error loading RFQs:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadRFQs();
+  }, []);
 
   return (
     <div className="page-body">
@@ -128,7 +133,7 @@ export const RFQs = () => {
                 <button 
                   className="btn btn-primary" 
                   style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}
-                  onClick={() => navigate('/ai-quote-comparison')}
+                  onClick={() => navigate(`/ai-quote-comparison?rfq=${r.id}`)}
                 >
                   <span>Evaluate AI Matrix</span> 
                   <ArrowRight size={14} />

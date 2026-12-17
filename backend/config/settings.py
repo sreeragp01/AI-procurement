@@ -4,6 +4,7 @@ Django settings for AI Procurement Copilot backend.
 
 from pathlib import Path
 from datetime import timedelta
+from urllib.parse import urlparse
 import os
 from dotenv import load_dotenv
 
@@ -89,13 +90,52 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
-# Uses SQLite for zero-config local dev, can switch to PostgreSQL via DB_ENGINE env var
-DATABASES = {
-    'default': {
-        'ENGINE': os.environ.get('DB_ENGINE', 'django.db.backends.sqlite3'),
-        'NAME': BASE_DIR / os.environ.get('DB_NAME', 'db.sqlite3'),
-    }
-}
+# Uses DATABASE_URL (PostgreSQL in production) or DB_ENGINE/DB_NAME (SQLite default for local dev)
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+if DATABASE_URL:
+    parsed_db = urlparse(DATABASE_URL)
+    scheme = parsed_db.scheme.lower()
+    if scheme in ('postgres', 'postgresql', 'pgsql'):
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': parsed_db.path.lstrip('/'),
+                'USER': parsed_db.username or '',
+                'PASSWORD': parsed_db.password or '',
+                'HOST': parsed_db.hostname or 'localhost',
+                'PORT': str(parsed_db.port or 5432),
+                'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', 60)),
+            }
+        }
+    else:
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.sqlite3',
+                'NAME': BASE_DIR / (parsed_db.path.lstrip('/') or 'db.sqlite3'),
+            }
+        }
+else:
+    db_engine = os.environ.get('DB_ENGINE', 'django.db.backends.sqlite3')
+    db_name = os.environ.get('DB_NAME', 'db.sqlite3')
+    if db_engine == 'django.db.backends.sqlite3':
+        DATABASES = {
+            'default': {
+                'ENGINE': db_engine,
+                'NAME': BASE_DIR / db_name,
+            }
+        }
+    else:
+        DATABASES = {
+            'default': {
+                'ENGINE': db_engine,
+                'NAME': db_name,
+                'USER': os.environ.get('DB_USER', ''),
+                'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+                'HOST': os.environ.get('DB_HOST', 'localhost'),
+                'PORT': os.environ.get('DB_PORT', '5432'),
+                'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', 60)),
+            }
+        }
 
 AUTH_USER_MODEL = 'accounts.User'
 
@@ -140,12 +180,24 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+
 if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
 else:
     CORS_ALLOW_ALL_ORIGINS = False
-    raw_cors = os.environ.get('CORS_ALLOWED_ORIGINS', 'https://app.apexprocure.com,http://localhost:3000,http://127.0.0.1:3000')
+    raw_cors = os.environ.get('CORS_ALLOWED_ORIGINS', f'{FRONTEND_URL},https://app.apexprocure.com,http://localhost:3000,http://127.0.0.1:3000')
     CORS_ALLOWED_ORIGINS = [orig.strip() for orig in raw_cors.split(',') if orig.strip()]
+    raw_csrf = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
+    CSRF_TRUSTED_ORIGINS = [orig.strip() for orig in raw_csrf.split(',') if orig.strip()] or CORS_ALLOWED_ORIGINS
+
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'True').strip().lower() in ('true', '1', 'yes')
+    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', 31536000))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 LANGUAGE_CODE = 'en-us'

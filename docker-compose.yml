@@ -1,6 +1,22 @@
 version: '3.8'
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: ai_procurement_db
+    restart: always
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-ai_procurement}
+      - POSTGRES_USER=${POSTGRES_USER:-procure_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-change_me_in_prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-procure_user} -d ${POSTGRES_DB:-ai_procurement}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: ./backend
@@ -11,12 +27,18 @@ services:
       - "8000:8000"
     environment:
       - DEBUG=${DEBUG:-False}
-      - SECRET_KEY=${SECRET_KEY}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is required}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-backend,localhost,127.0.0.1}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-False}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-procure_user}:${POSTGRES_PASSWORD:-change_me_in_prod}@db:5432/${POSTGRES_DB:-ai_procurement}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
-      - backend_data:/app/db.sqlite3
+      - media_data:/app/media
 
   frontend:
     build:
@@ -30,4 +52,5 @@ services:
       - backend
 
 volumes:
-  backend_data:
+  postgres_data:
+  media_data:

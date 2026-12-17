@@ -1,50 +1,85 @@
 import React, { useState, useEffect } from 'react';
-import { vendorsAPI, procurementAPI } from '../services/api';
-import { Building2, Send, FileText, CheckCircle2, Upload, DollarSign, Clock, Truck, ShieldCheck, Award } from 'lucide-react';
+import { vendorsAPI, procurementAPI, quotationsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
+import { Building2, Send, FileText } from 'lucide-react';
 
 export const VendorPortal = () => {
-  const [openRfqs, setOpenRfqs] = useState([
-    {
-      id: "rfq1",
-      rfq_number: "RFQ-2026-0001",
-      title: "Procurement of 20 Developer Laptops (M3 / 32GB RAM)",
-      category_name: "IT & Hardware",
-      deadline: "2026-08-20",
-      status: "OPEN",
-      items: [{ item_name: "Developer Laptops (M3 / 32GB RAM)", quantity: 20, unit_of_measure: "Units" }]
-    },
-    {
-      id: "rfq2",
-      rfq_number: "RFQ-2026-0002",
-      title: "Industrial Grade Fasteners & Steel Cables",
-      category_name: "Industrial Raw Materials",
-      deadline: "2026-08-15",
-      status: "OPEN",
-      items: [{ item_name: "High-Tensile Steel Cables", quantity: 500, unit_of_measure: "Meters" }]
-    }
-  ]);
+  const toast = useToast();
+  const [openRfqs, setOpenRfqs] = useState([]);
+  const [vendors, setVendors] = useState([]);
 
   const [quoteForm, setQuoteForm] = useState({
-    rfq_number: "RFQ-2026-0001",
-    vendor_company: "TechCorp Hardware Ltd",
+    rfq_id: "",
+    vendor_id: "",
     total_price: 3600000,
     currency: "INR",
     delivery_days: 5,
     warranty_months: 24,
     payment_terms: "20% Advance, 80% Net 30 days post inspection",
-    notes: "Includes 24/7 onsite SLA support for all 20 units."
+    notes: "Includes 24/7 onsite SLA support."
   });
 
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmitQuote = (e) => {
+  useEffect(() => {
+    const loadPortalData = async () => {
+      try {
+        const [rfqRes, vRes] = await Promise.all([
+          procurementAPI.getRFQs().catch(() => ({ data: [] })),
+          vendorsAPI.getVendors().catch(() => ({ data: [] }))
+        ]);
+        const rList = Array.isArray(rfqRes?.data) ? rfqRes.data : (rfqRes?.data?.results || []);
+        const vList = Array.isArray(vRes?.data) ? vRes.data : (vRes?.data?.results || []);
+        const mappedRfqs = rList.map((r) => ({
+          id: r.id,
+          rfq_number: r.rfq_number,
+          title: r.purchase_request_details?.title || 'Open Procurement Tender',
+          category_name: r.purchase_request_details?.category_details?.name || 'General',
+          deadline: r.submission_deadline ? new Date(r.submission_deadline).toLocaleDateString() : 'Open',
+          status: r.status
+        }));
+        setOpenRfqs(mappedRfqs);
+        setVendors(vList);
+        setQuoteForm((prev) => ({
+          ...prev,
+          rfq_id: prev.rfq_id || mappedRfqs[0]?.id || '',
+          vendor_id: prev.vendor_id || vList[0]?.id || ''
+        }));
+      } catch (err) {
+        console.error('Failed loading vendor portal data:', err);
+      }
+    };
+    loadPortalData();
+  }, []);
+
+  const handleSubmitQuote = async (e) => {
     e.preventDefault();
+    if (!quoteForm.rfq_id || !quoteForm.vendor_id) {
+      toast?.error?.('Please select both an RFQ and a Vendor.', 'Selection Required');
+      return;
+    }
     setSubmitted(true);
-    setTimeout(() => {
+    try {
+      await quotationsAPI.createQuotation({
+        rfq: quoteForm.rfq_id,
+        vendor: quoteForm.vendor_id,
+        total_price: quoteForm.total_price,
+        currency: quoteForm.currency,
+        delivery_days: quoteForm.delivery_days,
+        warranty_months: quoteForm.warranty_months,
+        payment_terms: quoteForm.payment_terms,
+        raw_text: quoteForm.notes
+      });
+      const rfqObj = openRfqs.find((r) => r.id === quoteForm.rfq_id);
+      toast?.success?.(`Quotation submitted successfully for ${rfqObj?.rfq_number || 'RFQ'}!`, 'Bid Received');
+    } catch (err) {
+      toast?.error?.(err?.data ? JSON.stringify(err.data) : err.message, 'Submission Failed');
+    } finally {
       setSubmitted(false);
-      alert(`Quotation submitted successfully for ${quoteForm.rfq_number}! Our procurement team will review your offer.`);
-    }, 1000);
+    }
   };
+
+  const activeVendor = vendors.find((v) => v.id === quoteForm.vendor_id) || vendors[0];
 
   return (
     <div className="page-body">
@@ -61,8 +96,8 @@ export const VendorPortal = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 1rem', background: '#0F172A', border: '1px solid #1E293B', borderRadius: '8px' }}>
           <Building2 size={20} color="#818CF8" />
           <div>
-            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#FFF' }}>Logged Supplier: TechCorp Hardware Ltd</div>
-            <div style={{ fontSize: '0.72rem', color: '#34D399', fontWeight: 600 }}>⭐ Verified Gold Tier Supplier (Rating: 4.85/5)</div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#FFF' }}>Logged Supplier: {activeVendor?.company_name || 'Supplier Portal'}</div>
+            <div style={{ fontSize: '0.72rem', color: '#34D399', fontWeight: 600 }}>⭐ Verified Supplier (Rating: {activeVendor?.rating || '4.8'}/5)</div>
           </div>
         </div>
       </div>
@@ -105,12 +140,28 @@ export const VendorPortal = () => {
             <div className="form-group">
               <label className="form-label">Target RFQ Number</label>
               <select 
-                value={quoteForm.rfq_number} 
-                onChange={(e) => setQuoteForm({...quoteForm, rfq_number: e.target.value})}
+                value={quoteForm.rfq_id} 
+                onChange={(e) => setQuoteForm({...quoteForm, rfq_id: e.target.value})}
                 className="form-select"
+                required
               >
-                <option value="RFQ-2026-0001">RFQ-2026-0001 (Developer Laptops)</option>
-                <option value="RFQ-2026-0002">RFQ-2026-0002 (Steel Cables)</option>
+                {openRfqs.map((r) => (
+                  <option key={r.id} value={r.id}>{r.rfq_number} — {r.title}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Submitting Vendor</label>
+              <select
+                value={quoteForm.vendor_id}
+                onChange={(e) => setQuoteForm({...quoteForm, vendor_id: e.target.value})}
+                className="form-select"
+                required
+              >
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>{v.company_name}</option>
+                ))}
               </select>
             </div>
 

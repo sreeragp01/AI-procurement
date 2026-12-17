@@ -1,95 +1,102 @@
 import React, { useEffect, useState } from 'react';
-import { procurementAPI } from '../services/api';
+import { procurementAPI, vendorsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 import { ShoppingBag, Plus, Calendar, DollarSign, Tag, CheckCircle2, Clock, Check, X, FileCheck2, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export const PurchaseRequests = () => {
   const navigate = useNavigate();
+  const toast = useToast();
 
-  const [requests, setRequests] = useState([
-    {
-      id: "pr1",
-      request_number: "PR-2026-0001",
-      title: "Procurement of 20 Developer Laptops (M3 / 32GB RAM)",
-      category_details: { name: "IT & Hardware" },
-      total_budget: "4000000.00",
-      required_by_date: "2026-08-20",
-      priority: "HIGH",
-      status: "RFQ_CREATED",
-      created_by_details: { email: "admin@apexprocure.com", first_name: "Sreerag" }
-    },
-    {
-      id: "pr2",
-      request_number: "PR-2026-0002",
-      title: "Industrial Grade Fasteners & Steel Cables (500 Units)",
-      category_details: { name: "Industrial Raw Materials" },
-      total_budget: "850000.00",
-      required_by_date: "2026-08-15",
-      priority: "URGENT",
-      status: "PENDING_APPROVAL",
-      created_by_details: { email: "finance@apexprocure.com", first_name: "Finance Team" }
-    },
-    {
-      id: "pr3",
-      request_number: "PR-2026-0003",
-      title: "Ergonomic Office Chairs & Dual Monitor Stands",
-      category_details: { name: "Office & Stationery" },
-      total_budget: "350000.00",
-      required_by_date: "2026-09-01",
-      priority: "MEDIUM",
-      status: "APPROVED",
-      created_by_details: { email: "admin@apexprocure.com", first_name: "Sreerag" }
-    }
-  ]);
-
+  const [requests, setRequests] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [newPR, setNewPR] = useState({
     title: '',
-    category: 'IT & Hardware',
+    category: '',
     quantity: 10,
     estimated_unit_price: 50000,
-    required_by_date: '2026-08-25',
+    required_by_date: '2026-12-30',
     priority: 'HIGH'
   });
 
-  useEffect(() => {
-    procurementAPI.getPurchaseRequests().then(res => {
-      if (res && res.data && Array.isArray(res.data)) {
-        setRequests(res.data);
+  const loadData = async () => {
+    try {
+      const [prRes, catRes] = await Promise.all([
+        procurementAPI.getPurchaseRequests(),
+        vendorsAPI.getCategories().catch(() => ({ data: [] }))
+      ]);
+      const prList = Array.isArray(prRes?.data) ? prRes.data : (prRes?.data?.results || []);
+      const catList = Array.isArray(catRes?.data) ? catRes.data : (catRes?.data?.results || []);
+      setRequests(prList);
+      setCategories(catList);
+      if (catList.length > 0) {
+        setNewPR((prev) => ({ ...prev, category: prev.category || catList[0].id }));
       }
-    }).catch(err => console.error("Error loading purchase requests:", err));
+    } catch (err) {
+      console.error("Error loading purchase requests:", err);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
   }, []);
 
-  const approvePR = (id) => {
-    setRequests(requests.map(r => r.id === id ? { ...r, status: 'APPROVED' } : r));
+  const approvePR = async (id) => {
+    try {
+      const res = await procurementAPI.approvePurchaseRequest(id, { comments: 'Approved via Purchase Requests' });
+      toast?.success?.(res?.data?.message || 'Purchase Request approved', 'Approved');
+      await loadData();
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || 'Approval failed', 'Error');
+    }
   };
 
-  const rejectPR = (id) => {
-    setRequests(requests.map(r => r.id === id ? { ...r, status: 'REJECTED' } : r));
+  const rejectPR = async (id) => {
+    try {
+      const res = await procurementAPI.rejectPurchaseRequest(id, { comments: 'Rejected via Purchase Requests' });
+      toast?.info?.(res?.data?.message || 'Purchase Request rejected', 'Rejected');
+      await loadData();
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || 'Rejection failed', 'Error');
+    }
   };
 
-  const generateRFQ = (id) => {
-    setRequests(requests.map(r => r.id === id ? { ...r, status: 'RFQ_CREATED' } : r));
-    navigate('/rfqs');
+  const generateRFQ = async (id) => {
+    try {
+      const res = await procurementAPI.generateRFQ(id);
+      toast?.success?.(res?.data?.message || 'RFQ Generated', 'RFQ Dispatched');
+      await loadData();
+      navigate('/rfqs');
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || 'RFQ generation failed', 'Error');
+    }
   };
 
-  const handleCreatePR = (e) => {
+  const handleCreatePR = async (e) => {
     e.preventDefault();
-    const count = requests.length + 1;
-    const added = {
-      id: `pr-${Date.now()}`,
-      request_number: `PR-2026-000${count}`,
-      title: newPR.title,
-      category_details: { name: newPR.category },
-      total_budget: (newPR.quantity * newPR.estimated_unit_price).toFixed(2),
-      required_by_date: newPR.required_by_date,
-      priority: newPR.priority,
-      status: 'PENDING_APPROVAL',
-      created_by_details: { email: "admin@apexprocure.com", first_name: "Sreerag" }
-    };
-    setRequests([added, ...requests]);
-    setShowModal(false);
-    setNewPR({ title: '', category: 'IT & Hardware', quantity: 10, estimated_unit_price: 50000, required_by_date: '2026-08-25', priority: 'HIGH' });
+    setSubmitting(true);
+    try {
+      const categoryId = newPR.category || categories[0]?.id;
+      const totalBudget = (Number(newPR.quantity) * Number(newPR.estimated_unit_price)).toFixed(2);
+      await procurementAPI.createPurchaseRequest({
+        title: newPR.title,
+        category: categoryId,
+        total_budget: totalBudget,
+        required_by_date: newPR.required_by_date,
+        priority: newPR.priority
+      });
+      toast?.success?.(`Purchase request "${newPR.title}" created`, 'PR Created');
+      setShowModal(false);
+      setNewPR({ title: '', category: categories[0]?.id || '', quantity: 10, estimated_unit_price: 50000, required_by_date: '2026-12-30', priority: 'HIGH' });
+      await loadData();
+    } catch (err) {
+      const errMsg = err?.data ? JSON.stringify(err.data) : err.message;
+      toast?.error?.(errMsg || 'Failed to create PR', 'Error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -130,7 +137,7 @@ export const PurchaseRequests = () => {
                 </td>
                 <td>
                   <div style={{ fontWeight: 600, color: '#FFF' }}>{r.title}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Requested by {r.created_by_details?.first_name || 'User'}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Requested by {r.created_by_email || r.created_by_details?.first_name || 'User'}</div>
                 </td>
                 <td>
                   <span className="badge badge-indigo">
@@ -156,7 +163,7 @@ export const PurchaseRequests = () => {
                   </span>
                 </td>
                 <td>
-                  {r.status === 'PENDING_APPROVAL' && (
+                  {['DRAFT', 'PENDING_APPROVAL', 'PENDING_MANAGER', 'PENDING_FINANCE', 'PENDING_CIO'].includes(r.status) && (
                     <div style={{ display: 'flex', gap: '0.4rem' }}>
                       <button className="btn btn-emerald" style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem' }} onClick={() => approvePR(r.id)}>
                         <Check size={12} /> Approve
@@ -222,10 +229,11 @@ export const PurchaseRequests = () => {
                   value={newPR.category} 
                   onChange={(e) => setNewPR({...newPR, category: e.target.value})} 
                   className="form-select"
+                  required
                 >
-                  <option value="IT & Hardware">IT & Hardware</option>
-                  <option value="Industrial Raw Materials">Industrial Raw Materials</option>
-                  <option value="Office & Stationery">Office & Stationery</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                  ))}
                 </select>
               </div>
 

@@ -1,4 +1,4 @@
-const API_BASE_URL = '/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 let isRefreshing = false;
 let refreshSubscribers = [];
@@ -179,6 +179,7 @@ export const procurementAPI = {
 
 export const quotationsAPI = {
   getQuotations: (rfqId) => customFetch(`/quotations/${rfqId ? `?rfq=${rfqId}` : ''}`),
+  createQuotation: (data) => customFetch('/quotations/', { method: 'POST', body: JSON.stringify(data) }),
   uploadQuotationPDF: (formData) => customFetch('/quotations/upload/', { method: 'POST', body: formData }),
 };
 

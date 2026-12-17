@@ -6,35 +6,50 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.db import connection
 from django.http import JsonResponse, HttpResponseRedirect
 
+def health_check(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+        return JsonResponse({'status': 'ok', 'database': 'ok'})
+    except Exception as exc:
+        return JsonResponse({'status': 'error', 'database': str(exc)}, status=503)
+
 def api_root(request):
-    # If accessed from a web browser, redirect to frontend UI on port 3000
+    # If accessed from a web browser, redirect to configured frontend UI
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
     accept = request.META.get('HTTP_ACCEPT', '')
     if 'text/html' in accept:
-        return HttpResponseRedirect('http://localhost:3000/login')
+        return HttpResponseRedirect(f'{frontend_url}/login')
     return JsonResponse({
         'service': 'ProcureAI Copilot Backend REST API',
         'status': 'OPERATIONAL',
-        'frontend_url': 'http://localhost:3000',
-        'login_page': 'http://localhost:3000/login',
+        'frontend_url': frontend_url,
+        'login_page': f'{frontend_url}/login',
         'auth_endpoint': '/api/v1/auth/login/',
-        'note': 'Please access the application user interface at http://localhost:3000/login'
+        'health_endpoint': '/healthz/',
+        'note': f'Please access the application user interface at {frontend_url}/login'
     })
 
 def api_v1_root(request):
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
     accept = request.META.get('HTTP_ACCEPT', '')
     if 'text/html' in accept:
-        return HttpResponseRedirect('http://localhost:3000/')
+        return HttpResponseRedirect(f'{frontend_url}/')
     return JsonResponse({
         'service': 'ProcureAI Copilot REST API v1',
         'status': 'OPERATIONAL',
         'auth_endpoint': '/api/v1/auth/login/',
-        'frontend_url': 'http://localhost:3000',
+        'frontend_url': frontend_url,
     })
 
 urlpatterns = [
     path('', api_root, name='api_root'),
+    path('healthz/', health_check, name='healthz'),
+    path('api/v1/healthz/', health_check, name='api_v1_healthz'),
     path('admin/', admin.site.urls),
     path('api/v1/auth/', include('apps.accounts.urls')),
     path('api/v1/vendors/', include('apps.vendors.urls')),

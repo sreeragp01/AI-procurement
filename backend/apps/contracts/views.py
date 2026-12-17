@@ -31,6 +31,11 @@ class ContractAuditUploadView(APIView):
         if not vendor_id:
             return Response({'error': 'vendor ID is required'}, status=status.HTTP_400_BAD_REQUEST)
 
+        from django.db.models import Q
+        from apps.vendors.models import Vendor
+        if not Vendor.objects.filter(Q(organization=org) | Q(organization__isnull=True), id=vendor_id).exists():
+            return Response({'error': 'Vendor not found in your organization.'}, status=status.HTTP_404_NOT_FOUND)
+
         contract = Contract.objects.create(
             organization=org,
             title=title,

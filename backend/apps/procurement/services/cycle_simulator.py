@@ -3,6 +3,7 @@ from decimal import Decimal
 from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 
 from apps.procurement.models import (
     Organization, Department, PurchaseRequest, PurchaseRequestItem,
@@ -111,7 +112,12 @@ def simulate_full_procurement_cycle(
         )
 
         # 4. Resolve / Seed 3 Active Vendors
-        vendors = list(Vendor.objects.filter(status='ACTIVE')[:3])
+        vendors = list(
+            Vendor.objects.filter(
+                Q(organization=organization) | Q(organization__isnull=True),
+                status='ACTIVE'
+            ).order_by('-rating')[:3]
+        )
         if len(vendors) < 3:
             default_vendors_data = [
                 {"company_name": "TechCorp Hardware Ltd", "rating": Decimal("4.85"), "email": "bids@techcorp.com"},
@@ -126,6 +132,8 @@ def simulate_full_procurement_cycle(
                 if v not in vendors:
                     vendors.append(v)
             vendors = vendors[:3]
+        for v in vendors:
+            v.categories.add(category)
 
         # 5. Vendor Invitations & Quotation Submissions
         quotes_data = [

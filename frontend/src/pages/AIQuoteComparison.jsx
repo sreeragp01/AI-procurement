@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { aiAPI, procurementAPI, quotationsAPI } from '../services/api';
+import { aiAPI, procurementAPI, quotationsAPI, vendorsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 import { Dropzone } from '../components/common/Dropzone';
 import { 
   Scale, 
@@ -24,101 +25,109 @@ import {
   FileCheck,
   Share2
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ShareModal } from '../components/common/ShareModal';
 
 export const AIQuoteComparison = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const toast = useToast();
   const [showShareModal, setShowShareModal] = useState(false);
 
   const [data, setData] = useState({
-    rfq_id: "RFQ-2026-0001",
-    quotations_evaluated: 2,
-    best_price_vendor: "TechCorp Hardware Ltd",
-    fastest_delivery_vendor: "Nexus Digital Solutions",
-    best_overall_vendor: "TechCorp Hardware Ltd",
-    executive_summary: "AI Procurement Copilot Recommendation:\n1. Best Financial Value: TechCorp Hardware Ltd at ₹3,600,000.00 (Save ₹250,000).\n2. Commercial Risk Alert: Nexus Digital demands 100% upfront advance payment prior to dispatch.\n3. Final Decision: Award to TechCorp Hardware Ltd based on 24-month warranty and 10% lower cost.",
-    comparison_matrix: [
-      {
-        quotation_id: "q1",
-        vendor_id: "v1",
-        vendor_name: "TechCorp Hardware Ltd",
-        vendor_rating: 4.85,
-        total_price: 3600000,
-        currency: "INR",
-        delivery_days: 5,
-        warranty_months: 24,
-        payment_terms: "20% Advance, 80% Net 30 days after inspection",
-        document_hash: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        risk_level: "LOW",
-        risk_reasons: [
-          "Favorable commercial terms: Net 30 days payment post inspection.",
-          "Extended 24-month onsite warranty included.",
-          "Verified rating 4.85/5 with 98% quality score."
-        ],
-        line_items: [
-          { item_name: "Dell Precision 5570 (Core i9, 64GB RAM, 2TB NVMe)", quantity: 50, unit_price: 61016.95, tax_rate: 18, total_price: 3600000 },
-          { item_name: "3-Year ProSupport Onsite SLA Guarantee", quantity: 50, unit_price: 0, tax_rate: 0, total_price: 0 }
-        ],
-        is_best_price: true,
-        is_fastest_delivery: false
-      },
-      {
-        quotation_id: "q2",
-        vendor_id: "v2",
-        vendor_name: "Nexus Digital Solutions",
-        vendor_rating: 4.60,
-        total_price: 3850000,
-        currency: "INR",
-        delivery_days: 3,
-        warranty_months: 12,
-        payment_terms: "100% Advance Payment on Order Confirmation",
-        document_hash: "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-        risk_level: "HIGH",
-        risk_reasons: [
-          "HIGH RISK: Demands 100% upfront advance payment prior to dispatch.",
-          "Price is ₹250,000 higher than TechCorp offer.",
-          "Shorter warranty duration of 12 months."
-        ],
-        line_items: [
-          { item_name: "Dell Precision 5570 (Core i9, 32GB RAM, 1TB NVMe)", quantity: 50, unit_price: 65254.24, tax_rate: 18, total_price: 3850000 }
-        ],
-        is_best_price: false,
-        is_fastest_delivery: true
-      }
-    ]
+    rfq_id: "",
+    quotations_evaluated: 0,
+    best_price_vendor: "",
+    fastest_delivery_vendor: "",
+    best_overall_vendor: "",
+    executive_summary: "Select an RFQ to evaluate submitted vendor quotations.",
+    comparison_matrix: []
   });
 
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [vendorName, setVendorName] = useState("Apex Industrial Supplies");
+  const [vendors, setVendors] = useState([]);
+  const [selectedVendorId, setSelectedVendorId] = useState("");
   const [awarded, setAwarded] = useState(false);
+  const [awarding, setAwarding] = useState(false);
   const [rfqList, setRfqList] = useState([]);
-  const [selectedRfq, setSelectedRfq] = useState("RFQ-2026-0001");
+  const [selectedRfq, setSelectedRfq] = useState(searchParams.get('rfq') || "");
   const [expandedQuotes, setExpandedQuotes] = useState({});
 
   useEffect(() => {
-    // Load RFQ list if available
-    procurementAPI.getRFQs().then(res => {
-      if (res && res.data && res.data.results) {
-        setRfqList(res.data.results);
-      } else if (res && res.data && Array.isArray(res.data)) {
-        setRfqList(res.data);
-      }
-    }).catch(err => console.log("RFQ fetch (using fallback):", err));
+    const init = async () => {
+      try {
+        const [rfqRes, vendorRes] = await Promise.all([
+          procurementAPI.getRFQs().catch(() => ({ data: [] })),
+          vendorsAPI.getVendors().catch(() => ({ data: [] }))
+        ]);
+        const list = Array.isArray(rfqRes?.data) ? rfqRes.data : (rfqRes?.data?.results || []);
+        const vList = Array.isArray(vendorRes?.data) ? vendorRes.data : (vendorRes?.data?.results || []);
+        setRfqList(list);
+        setVendors(vList);
+        if (vList.length > 0) setSelectedVendorId(vList[0].id);
 
-    loadQuoteMatrix(selectedRfq);
+        const targetRfqId = searchParams.get('rfq') || list[0]?.id || "";
+        if (targetRfqId) {
+          setSelectedRfq(targetRfqId);
+          const targetObj = list.find((r) => String(r.id) === String(targetRfqId));
+          setAwarded(targetObj?.status === 'AWARDED');
+          loadQuoteMatrix(targetRfqId);
+        }
+      } catch (err) {
+        console.error("Error initializing AIQuoteComparison:", err);
+      }
+    };
+    init();
   }, []);
 
   const loadQuoteMatrix = (rfqId) => {
+    if (!rfqId) return;
     aiAPI.getQuoteMatrix(rfqId).then(res => {
-      if (res && res.data && res.data.comparison_matrix && res.data.comparison_matrix.length > 0) {
-        setData(res.data);
+      if (res && res.data) {
+        if (res.data.comparison_matrix && res.data.comparison_matrix.length > 0) {
+          setData(res.data);
+        } else {
+          setData({
+            rfq_id: rfqId,
+            quotations_evaluated: 0,
+            best_price_vendor: "",
+            fastest_delivery_vendor: "",
+            best_overall_vendor: "",
+            executive_summary: res.data.error || "No vendor quotations submitted for this RFQ yet.",
+            comparison_matrix: []
+          });
+        }
       }
     }).catch(err => console.error("Error fetching AI quote matrix:", err));
   };
 
-  const handleAwardRFQ = () => {
-    setAwarded(true);
+  const handleRfqChange = (rfqId) => {
+    setSelectedRfq(rfqId);
+    const targetObj = rfqList.find((r) => String(r.id) === String(rfqId));
+    setAwarded(targetObj?.status === 'AWARDED');
+    loadQuoteMatrix(rfqId);
+  };
+
+  const handleAwardRFQ = async () => {
+    if (!selectedRfq || !data.comparison_matrix || data.comparison_matrix.length === 0) {
+      toast?.error?.("No evaluated quotations available to award.", "Cannot Award");
+      return;
+    }
+    const bestQuote = data.comparison_matrix.find((q) => q.is_best_price) || data.comparison_matrix[0];
+    setAwarding(true);
+    try {
+      const res = await procurementAPI.createPOFromQuotation({
+        rfq_id: selectedRfq,
+        quotation_id: bestQuote.quotation_id,
+        vendor_id: bestQuote.vendor_id
+      });
+      setAwarded(true);
+      toast?.success?.(res?.data?.message || "PO created and RFQ awarded!", "Awarded");
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || "Failed to award RFQ", "Award Error");
+    } finally {
+      setAwarding(false);
+    }
   };
 
   const toggleLineItems = (quoteId) => {
@@ -128,45 +137,23 @@ export const AIQuoteComparison = () => {
     }));
   };
 
-  const handleUploadParsed = (file) => {
-    const newQuote = {
-      quotation_id: `q-${Date.now()}`,
-      vendor_id: `v-${Date.now()}`,
-      vendor_name: vendorName || "Uploaded Vendor Quote",
-      vendor_rating: 4.70,
-      total_price: 3450000,
-      currency: "INR",
-      delivery_days: 4,
-      warranty_months: 36,
-      payment_terms: "10% Advance, 90% Net 30",
-      document_hash: "sha256:9a32c7f5b84d9321c176008ab9e504c3e80d28229b4e7dfc89d2d0b5e8c1472a",
-      risk_level: "LOW",
-      risk_reasons: [
-        "Parsed from uploaded PDF: Lowest price submitted (₹3,450,000).",
-        "Extended 36-month warranty extracted from document.",
-        "Verified low commercial risk terms."
-      ],
-      line_items: [
-        { item_name: "Dell Precision 5570 (Core i9, 64GB RAM, 2TB NVMe)", quantity: 50, unit_price: 58474.58, tax_rate: 18, total_price: 3450000 }
-      ],
-      is_best_price: true,
-      is_fastest_delivery: false
-    };
-
-    const updatedMatrix = data.comparison_matrix.map(item => ({ ...item, is_best_price: false }));
-    updatedMatrix.unshift(newQuote);
-
-    setData({
-      ...data,
-      best_price_vendor: newQuote.vendor_name,
-      best_overall_vendor: newQuote.vendor_name,
-      executive_summary: `AI Procurement Copilot Recommendation:\n1. New Lowest Quote Extracted: ${newQuote.vendor_name} at ₹3,450,000 (Saves ₹150,000 vs TechCorp).\n2. 36-Month Warranty parsed directly from PDF document tables.\n3. Final Decision: Award to ${newQuote.vendor_name} for optimal cost savings and cryptographic tamper verification.`,
-      comparison_matrix: updatedMatrix
-    });
-
-    setTimeout(() => {
+  const handleUploadParsed = async (file) => {
+    if (!selectedRfq || !selectedVendorId) {
+      toast?.error?.("Please select both an RFQ and a Vendor before uploading.", "Selection Required");
+      return;
+    }
+    try {
+      const formData = new FormData();
+      formData.append('rfq', selectedRfq);
+      formData.append('vendor', selectedVendorId);
+      formData.append('document', file);
+      await quotationsAPI.uploadQuotationPDF(formData);
+      toast?.success?.("Quotation PDF parsed via AI OCR and added to matrix", "OCR Complete");
+      loadQuoteMatrix(selectedRfq);
       setShowUploadModal(false);
-    }, 1200);
+    } catch (err) {
+      toast?.error?.(err?.data?.error || err?.message || "Failed to upload quotation PDF", "Upload Error");
+    }
   };
 
   return (
@@ -176,7 +163,20 @@ export const AIQuoteComparison = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
             <span className="badge badge-indigo">AI Multi-Criteria Engine</span>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-dim)' }}>Evaluating {data.rfq_id || 'RFQ-2026-0001'}</span>
+            {rfqList.length > 0 && (
+              <select
+                value={selectedRfq}
+                onChange={(e) => handleRfqChange(e.target.value)}
+                className="form-select"
+                style={{ padding: '0.2rem 0.5rem', fontSize: '0.82rem', width: 'auto' }}
+              >
+                {rfqList.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.rfq_number} — {r.purchase_request_details?.title || 'Tender'}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <h1 style={{ fontSize: '1.8rem', fontWeight: 800, color: '#FFF' }}>AI Multi-Criteria Quote Comparison & Line-Item OCR</h1>
         </div>
@@ -198,9 +198,10 @@ export const AIQuoteComparison = () => {
             <button 
               className="btn btn-primary"
               onClick={handleAwardRFQ}
+              disabled={awarding || data.comparison_matrix.length === 0}
               style={{ padding: '0.65rem 1.25rem' }}
             >
-              <Award size={18} /> Award RFQ & Generate PO
+              <Award size={18} /> {awarding ? 'Issuing PO...' : 'Award RFQ & Generate PO'}
             </button>
           )}
         </div>
@@ -447,14 +448,16 @@ export const AIQuoteComparison = () => {
             <h2 style={{ fontSize: '1.3rem', fontWeight: 800, color: '#FFF', marginBottom: '1.25rem' }}>Upload Vendor Quotation PDF</h2>
             
             <div className="form-group">
-              <label className="form-label">Vendor Name</label>
-              <input 
-                type="text" 
-                value={vendorName} 
-                onChange={(e) => setVendorName(e.target.value)} 
-                className="form-input" 
-                placeholder="e.g. Apex Industrial Supplies" 
-              />
+              <label className="form-label">Select Vendor</label>
+              <select
+                value={selectedVendorId}
+                onChange={(e) => setSelectedVendorId(e.target.value)}
+                className="form-select"
+              >
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>{v.company_name}</option>
+                ))}
+              </select>
             </div>
 
             <div className="form-group">

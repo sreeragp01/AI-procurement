@@ -23,6 +23,14 @@ class QuotationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
             queryset = queryset.filter(rfq_id=rfq_id)
         return queryset
 
+    def perform_create(self, serializer):
+        from django.core.exceptions import PermissionDenied
+        org = self.get_tenant()
+        rfq = serializer.validated_data.get('rfq')
+        if rfq and org and rfq.organization_id != org.id:
+            raise PermissionDenied("RFQ does not belong to your active organization.")
+        serializer.save()
+
 class QuotationUploadView(APIView):
     permission_classes = [IsProcurementUser]
     parser_classes = [MultiPartParser, FormParser]

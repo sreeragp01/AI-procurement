@@ -1,79 +1,74 @@
 import React, { useEffect, useState } from 'react';
 import { vendorsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 import { Building2, Star, Plus, ShieldCheck, CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
 
 export const Vendors = () => {
-  const [vendors, setVendors] = useState([
-    {
-      id: "v1",
-      company_name: "TechCorp Hardware Ltd",
-      contact_person: "Vikram Malhotra",
-      email: "sales@techcorp.com",
-      phone: "+91 98765 43210",
-      tax_id: "GST27AAACT1234F1Z5",
-      city: "Mumbai",
-      country: "India",
-      rating: 4.85,
-      categories_details: [{ name: "IT & Hardware" }],
-      ai_performance_score: { quality_score: 98, on_time_delivery_rate: 96, risk_level: "LOW" },
-      is_verified: true
-    },
-    {
-      id: "v2",
-      company_name: "Nexus Digital Solutions",
-      contact_person: "Ananya Sharma",
-      email: "info@nexusdigital.com",
-      phone: "+91 98123 78901",
-      tax_id: "GST29BBBND5678G2Z4",
-      city: "Bengaluru",
-      country: "India",
-      rating: 4.60,
-      categories_details: [{ name: "IT & Hardware" }],
-      ai_performance_score: { quality_score: 92, on_time_delivery_rate: 90, risk_level: "LOW" },
-      is_verified: true
-    },
-    {
-      id: "v3",
-      company_name: "Global Steel & Infra",
-      contact_person: "Rajesh Verma",
-      email: "contact@globalsteel.com",
-      phone: "+91 97111 22334",
-      tax_id: "GST07CCCGS9101H3Z3",
-      city: "New Delhi",
-      country: "India",
-      rating: 4.30,
-      categories_details: [{ name: "Industrial Raw Materials" }],
-      ai_performance_score: { quality_score: 88, on_time_delivery_rate: 84, risk_level: "MEDIUM" },
-      is_verified: true
-    }
-  ]);
-
+  const toast = useToast();
+  const [vendors, setVendors] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [newVendor, setNewVendor] = useState({ company_name: '', contact_person: '', email: '', phone: '', city: 'Mumbai' });
+  const [submitting, setSubmitting] = useState(false);
+  const [newVendor, setNewVendor] = useState({ company_name: '', contact_person: '', email: '', phone: '', city: 'Mumbai', tax_id: '', category_id: '' });
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [vRes, cRes] = await Promise.all([
+        vendorsAPI.getVendors(),
+        vendorsAPI.getCategories().catch(() => ({ data: [] }))
+      ]);
+      const vList = Array.isArray(vRes?.data) ? vRes.data : (vRes?.data?.results || []);
+      const cList = Array.isArray(cRes?.data) ? cRes.data : (cRes?.data?.results || []);
+      setVendors(vList);
+      setCategories(cList);
+      if (cList.length > 0) {
+        setNewVendor((prev) => ({ ...prev, category_id: prev.category_id || cList[0].id }));
+      }
+    } catch (err) {
+      console.error("Error loading vendors:", err);
+      toast?.error?.("Could not load vendors from server", "Load Error");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    vendorsAPI.getVendors().then(res => {
-      if (res && res.data && Array.isArray(res.data)) {
-        setVendors(res.data);
-      }
-    }).catch(err => console.error("Error loading vendors:", err));
+    loadData();
   }, []);
 
-  const handleAddVendor = (e) => {
+  const handleAddVendor = async (e) => {
     e.preventDefault();
-    const added = {
-      id: `v-${Date.now()}`,
-      ...newVendor,
-      tax_id: `GST27AAACT${Math.floor(1000 + Math.random() * 9000)}F1Z5`,
-      country: "India",
-      rating: 4.5,
-      categories_details: [{ name: "IT & Hardware" }],
-      ai_performance_score: { quality_score: 90, on_time_delivery_rate: 90, risk_level: "LOW" },
-      is_verified: true
-    };
-    setVendors([added, ...vendors]);
-    setShowModal(false);
-    setNewVendor({ company_name: '', contact_person: '', email: '', phone: '', city: 'Mumbai' });
+    setSubmitting(true);
+    try {
+      const catIds = newVendor.category_id
+        ? [newVendor.category_id]
+        : (categories[0]?.id ? [categories[0].id] : []);
+      const payload = {
+        company_name: newVendor.company_name,
+        contact_person: newVendor.contact_person,
+        email: newVendor.email,
+        phone: newVendor.phone,
+        city: newVendor.city || 'Mumbai',
+        tax_id: newVendor.tax_id || '',
+        category_ids: catIds
+      };
+      const res = await vendorsAPI.createVendor(payload);
+      if (res?.data) {
+        setVendors((prev) => [res.data, ...prev]);
+      } else {
+        await loadData();
+      }
+      toast?.success?.(`Vendor "${newVendor.company_name}" saved to directory`, "Vendor Created");
+      setShowModal(false);
+      setNewVendor({ company_name: '', contact_person: '', email: '', phone: '', city: 'Mumbai', tax_id: '', category_id: categories[0]?.id || '' });
+    } catch (err) {
+      const errMsg = err?.data ? JSON.stringify(err.data) : err.message;
+      toast?.error?.(errMsg || "Failed to create vendor", "Validation Error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -235,9 +230,25 @@ export const Vendors = () => {
                 />
               </div>
 
+              <div className="form-group">
+                <label className="form-label">Category</label>
+                <select
+                  value={newVendor.category_id}
+                  onChange={(e) => setNewVendor({...newVendor, category_id: e.target.value})}
+                  className="form-select"
+                  required
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                  ))}
+                </select>
+              </div>
+
               <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save Vendor</button>
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  {submitting ? 'Saving...' : 'Save Vendor'}
+                </button>
               </div>
             </form>
           </div>

@@ -1,3 +1,4 @@
+from django.db.models import Q
 from apps.procurement.models import RFQ, PurchaseRequest
 from apps.vendors.models import Vendor
 from apps.ai_engine.providers.gemini_provider import call_gemini_api
@@ -7,19 +8,25 @@ def recommend_vendors_with_gemini(rfq_id_or_pr_id: str) -> dict:
     Vendor Recommendation Service powered by Google Gemini AI.
     Ranks suppliers based on category compatibility, budget limits, quality rating, and on-time delivery record.
     """
+    org = None
     try:
-        rfq = RFQ.objects.get(id=rfq_id_or_pr_id)
+        rfq = RFQ.objects.select_related('purchase_request__category', 'organization').get(id=rfq_id_or_pr_id)
         category = rfq.purchase_request.category
         pr_title = rfq.purchase_request.title
+        org = rfq.organization
     except RFQ.DoesNotExist:
         try:
-            pr = PurchaseRequest.objects.get(id=rfq_id_or_pr_id)
+            pr = PurchaseRequest.objects.select_related('category', 'organization').get(id=rfq_id_or_pr_id)
             category = pr.category
             pr_title = pr.title
+            org = pr.organization
         except PurchaseRequest.DoesNotExist:
             return {"error": "RFQ or Purchase Request not found"}
 
-    matching_vendors = Vendor.objects.filter(categories=category, status=Vendor.Status.ACTIVE)
+    tenant_filter = (Q(organization=org) | Q(organization__isnull=True)) if org else Q()
+    matching_vendors = Vendor.objects.filter(tenant_filter, categories=category, status=Vendor.Status.ACTIVE).distinct()
+    if not matching_vendors.exists():
+        matching_vendors = Vendor.objects.filter(tenant_filter, status=Vendor.Status.ACTIVE).distinct()
     scored_vendors = []
 
     for v in matching_vendors:

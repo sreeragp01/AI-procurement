@@ -107,8 +107,8 @@ Respond strictly in JSON matching this schema:
             json_mode=True
         )
 
-        if ai_res and ai_res.get("success") and isinstance(ai_res.get("response"), dict):
-            extracted = ai_res["response"]
+        if ai_res and ai_res.get("success") and isinstance(ai_res.get("data"), dict):
+            extracted = ai_res["data"]
             if extracted.get("total_price") and float(extracted["total_price"]) > 0:
                 total_amount = float(extracted["total_price"])
             if extracted.get("delivery_days"):

@@ -18,20 +18,26 @@ from .serializers import (
 )
 from apps.vendors.models import Vendor, Category
 from apps.core.viewsets import TenantScopedViewSetMixin
-from apps.core.permissions import IsProcurementUser
+from apps.core.permissions import IsProcurementUser, IsOrganizationAdmin
 from apps.procurement.services.approval_service import ApprovalService
 from django.core.exceptions import PermissionDenied, ValidationError
 
-class OrganizationViewSet(TenantScopedViewSetMixin, viewsets.ReadOnlyModelViewSet):
+class OrganizationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Organization.objects.all()
     serializer_class = OrganizationSerializer
     permission_classes = [IsProcurementUser]
+    http_method_names = ['get', 'patch', 'put', 'head', 'options']
 
     def get_queryset(self):
         org = self.get_tenant()
         if not org:
             return Organization.objects.none()
         return Organization.objects.filter(id=org.id)
+
+    def update(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'ADMIN' and not (request.user.is_staff or request.user.is_superuser):
+            return Response({'detail': 'Only organization admins can update workspace settings.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
 
 class DepartmentViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Department.objects.all()
@@ -42,6 +48,11 @@ class WorkflowRuleViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = WorkflowRule.objects.filter(is_active=True)
     serializer_class = WorkflowRuleSerializer
     permission_classes = [IsProcurementUser]
+
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsOrganizationAdmin()]
+        return [IsProcurementUser()]
 
 class NotificationViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Notification.objects.all().order_by('-created_at')
@@ -130,6 +141,11 @@ class ApprovalRuleViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = ApprovalRule.objects.all()
     serializer_class = ApprovalRuleSerializer
     permission_classes = [IsProcurementUser]
+
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsOrganizationAdmin()]
+        return [IsProcurementUser()]
 
 class ApprovalLogViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = ApprovalLog.objects.all().order_by('-timestamp')
@@ -248,21 +264,65 @@ class GoodsReceiptViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     serializer_class = GoodsReceiptSerializer
     permission_classes = [IsProcurementUser]
 
+    def perform_create(self, serializer):
+        org = self.get_tenant()
+        po = serializer.validated_data.get('purchase_order')
+        if po and org and po.organization_id != org.id:
+            raise PermissionDenied("Purchase order does not belong to your active organization.")
+        serializer.save(received_by=self.request.user)
+
 class InvoiceViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Invoice.objects.all().order_by('-created_at')
     serializer_class = InvoiceSerializer
     permission_classes = [IsProcurementUser]
+
+    def perform_create(self, serializer):
+        org = self.get_tenant()
+        po = serializer.validated_data.get('purchase_order')
+        if po and org and po.organization_id != org.id:
+            raise PermissionDenied("Purchase order does not belong to your active organization.")
+        serializer.save()
 
 class PaymentViewSet(TenantScopedViewSetMixin, viewsets.ModelViewSet):
     queryset = Payment.objects.all().order_by('-payment_date')
     serializer_class = PaymentSerializer
     permission_classes = [IsProcurementUser]
 
+    def create(self, request, *args, **kwargs):
+        from decimal import Decimal
+        from apps.procurement.services.payment_service import PaymentSettlementService
+        from apps.core.exceptions import FinancialHardStopException, SecurityException
+
+        invoice_id = request.data.get('invoice')
+        amount_raw = request.data.get('amount_paid')
+        method = request.data.get('payment_method', Payment.Method.BANK_TRANSFER)
+        tx_ref = request.data.get('transaction_reference', '')
+
+        if not invoice_id or amount_raw is None:
+            return Response({'error': 'invoice and amount_paid are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            payment = PaymentSettlementService.execute_payment(
+                invoice_id=invoice_id,
+                user=request.user,
+                amount=Decimal(str(amount_raw)),
+                payment_method=method,
+                transaction_reference=tx_ref,
+                organization=self.get_tenant()
+            )
+            return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
+        except FinancialHardStopException as fhe:
+            return Response({'error': str(fhe)}, status=status.HTTP_403_FORBIDDEN)
+        except SecurityException as se:
+            return Response({'error': str(se)}, status=status.HTTP_403_FORBIDDEN)
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
 from rest_framework.views import APIView
 from apps.procurement.services.cycle_simulator import simulate_full_procurement_cycle
 
 class ProcurementSimulationView(APIView):
-    permission_classes = [IsProcurementUser]
+    permission_classes = [IsOrganizationAdmin]
 
     def post(self, request):
         org = getattr(request, 'organization', None) or getattr(request.user, 'active_organization', None)

@@ -1,36 +1,25 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status, permissions
+from rest_framework import status
+from apps.core.permissions import IsProcurementUser
 from apps.ai_engine.proposals.services import AIProposalService
 from apps.ai_engine.proposals.schemas import ProposalConfirmPayloadSerializer
 from apps.core.exceptions import ProposalException, SecurityException
 
 class AIProposalConfirmView(APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsProcurementUser]
 
     def post(self, request, proposal_id):
         serializer = ProposalConfirmPayloadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        
+
         action = serializer.validated_data.get('action', 'CONFIRM')
         comments = serializer.validated_data.get('comments', '')
-
-        user = request.user if (request.user and request.user.is_authenticated) else None
-        if not user:
-            from apps.accounts.models import User
-            from apps.ai_engine.proposals.models import AIActionProposal
-            try:
-                proposal = AIActionProposal.objects.get(id=proposal_id)
-                user = User.objects.filter(memberships__organization=proposal.organization, is_active=True).first()
-            except Exception:
-                user = None
-            if not user:
-                user = User.objects.filter(role__in=['ADMIN', 'PROCUREMENT_MANAGER']).first() or User.objects.first()
 
         try:
             result = AIProposalService.confirm_and_execute_proposal(
                 proposal_id=str(proposal_id),
-                user=user,
+                user=request.user,
                 action=action,
                 comments=comments
             )

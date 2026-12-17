@@ -82,7 +82,7 @@ def process_copilot_chat_with_gemini(user_query: str, user=None) -> dict:
         fallback_reply = (
             f"### 📊 Supplier Evaluation Analysis\n\n"
             f"Based on real-time database ratings for **{len(active_vendors)} active vendors**:\n\n"
-            + ("\n".join([f"- **{v.company_name}**: Rating **{v.rating}★** (Tier: `{v.tier}`)" for v in active_vendors[:3]]) if active_vendors else "- No active vendors found.") +
+            + ("\n".join([f"- **{v.company_name}**: Rating **{v.rating}★** (Risk: `{v.risk_level}`, On-Time: `{v.on_time_delivery_rate}%`)" for v in active_vendors[:3]]) if active_vendors else "- No active vendors found.") +
             f"\n\n**Recommendation**: " + (f"**{top_v.company_name}** holds the highest performance and reliability score ({top_v.rating}★)." if top_v else "Onboard approved vendors to begin benchmarking.")
         )
     elif any(w in q_lower for w in ["contract", "expire", "renewal", "renew"]):
